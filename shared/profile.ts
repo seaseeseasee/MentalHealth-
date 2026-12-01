@@ -1,5 +1,4 @@
 // The only profile values the app accepts, shared by the web form and the API.
-// Sex options are the ones the app already offered (ชาย / หญิง / ไม่ระบุ).
 
 export const AGE_RANGES = [
   { id: 'under20', label: 'ต่ำกว่า 20 ปี' },
@@ -13,6 +12,7 @@ export const AGE_RANGES = [
 export const GENDERS = [
   { id: 'female', label: 'หญิง' },
   { id: 'male', label: 'ชาย' },
+  { id: 'diverse', label: 'เพศทางเลือก' },
   { id: 'unspecified', label: 'ไม่ระบุ' }
 ] as const;
 

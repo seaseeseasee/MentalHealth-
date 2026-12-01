@@ -116,7 +116,7 @@ adminRouter.get('/report', (req, res) => {
   const thisYear = Number(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 4));
   const year = req.query.year === undefined ? thisYear : Number(req.query.year);
   if (!Number.isInteger(year) || year < 2000 || year > 2100) return res.status(400).json({ error: 'ปีไม่ถูกต้อง' });
-  res.json(yearReport(year));
+  res.json(yearReport(year, new Date(), minGroupSize()));
 });
 
 adminRouter.get('/overview', withRange((r, _req, res) => res.json(overview(r))));

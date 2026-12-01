@@ -55,6 +55,7 @@ function AccessTable({ report }: { report: YearReport }) {
 }
 
 function AssessmentTable({ report, period }: { report: YearReport; period: PeriodReport }) {
+  const cell = (n: number | null) => (n === null ? `<${report.minGroupSize}` : num(n));
   if (!period.assessments) return <div className="a-empty">{missing(period)}</div>;
   if (period.assessments.every((a) => a.total === 0)) return <div className="a-empty">ยังไม่มีการส่งแบบประเมินสำเร็จในช่วงนี้</div>;
   return (
@@ -71,8 +72,8 @@ function AssessmentTable({ report, period }: { report: YearReport; period: Perio
           {period.assessments.map((a) => (
             <tr key={a.id}>
               <th scope="row" style={{ textAlign: 'left', fontWeight: 400 }}>{a.name} ({a.code})</th>
-              {report.genders.map((g) => <td key={g.id}>{num(a.byGender[g.id])}</td>)}
-              <td><b>{num(a.total)}</b></td>
+              {report.genders.map((g) => <td key={g.id}>{cell(a.byGender[g.id])}</td>)}
+              <td><b>{cell(a.total)}</b></td>
             </tr>
           ))}
         </tbody>
@@ -170,7 +171,7 @@ export function AccessReport() {
           <section className="a-card">
             <div className="a-card-head"><h2>2. ผู้ทำแบบประเมิน แยกตามแบบประเมินและเพศ · {periodName(period.key)}</h2><span className="a-sub">หน่วย: เบราว์เซอร์</span></div>
             <AssessmentTable report={report} period={period} />
-            <p className="a-foot">นับเมื่อส่งสำเร็จ ทำแบบเดิมซ้ำนับ 1 ครั้งต่อช่วง · ใช้เพศ ณ การส่งสำเร็จครั้งล่าสุดของแบบประเมินนั้นในช่วง</p>
+            <p className="a-foot">นับเมื่อส่งสำเร็จ ทำแบบเดิมซ้ำนับ 1 ครั้งต่อช่วง · ใช้เพศ ณ การส่งสำเร็จครั้งล่าสุดของแบบประเมินนั้นในช่วง · “&lt;{report.minGroupSize}” คือกลุ่มเล็กที่ซ่อนไว้เพื่อไม่ให้ระบุตัวบุคคล (บางช่องซ่อนเพิ่มเพื่อไม่ให้คำนวณย้อนได้)</p>
           </section>
 
           <section className="a-card">

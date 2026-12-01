@@ -3,6 +3,7 @@
 import { db } from './db.ts';
 import { randomToken, sha256 } from './password.ts';
 import { ASSESSMENTS } from '../../shared/assessments.ts';
+import { suppressGroup } from './analytics.ts';
 import { GENDERS, type Gender } from '../../shared/profile.ts';
 
 export const VISIT_IDLE_MINUTES = 30;
@@ -37,6 +38,23 @@ type Counts = Record<Gender, number>;
 const emptyCounts = () => Object.fromEntries(GENDERS.map((g) => [g.id, 0])) as Counts;
 const sum = (c: Counts) => Object.values(c).reduce((s, n) => s + n, 0);
 
+type ShownCounts = Record<Gender, number | null>;
+
+/**
+ * Hides small cells (null) in one assessment's row, so "one person of this sex took this assessment" cannot be
+ * read off. min = 0 means no hiding.
+ */
+function protect(counts: Counts, min: number): { byGender: ShownCounts; total: number | null } {
+  const total = sum(counts);
+  if (min <= 0) return { byGender: counts, total };
+  const hideAll = total > 0 && total < min;
+  const shown = suppressGroup(GENDERS.map((g) => counts[g.id]), min);
+  return {
+    byGender: Object.fromEntries(GENDERS.map((g, i) => [g.id, hideAll ? null : shown[i]])) as ShownCounts,
+    total: hideAll ? null : total
+  };
+}
+
 export type Coverage = 'none' | 'partial' | 'full' | 'future';
 
 export interface PeriodReport {
@@ -44,11 +62,11 @@ export interface PeriodReport {
   coverage: Coverage; // none = before collection began; partial = collection began during the period
   ongoing: boolean;
   access: { byGender: Counts; total: number } | null;
-  assessments: { id: string; code: string; name: string; byGender: Counts; total: number }[] | null;
+  assessments: { id: string; code: string; name: string; byGender: ShownCounts; total: number | null }[] | null;
   visits: { unconverted: number; stillOpen: number } | null;
 }
 
-function periodReport(key: string, firstDay: Date, nextDay: Date, startedAt: Date, now: Date): PeriodReport {
+function periodReport(key: string, firstDay: Date, nextDay: Date, startedAt: Date, now: Date, min: number): PeriodReport {
   const from = new Date(firstDay.getTime() - OFFSET_MS);
   const to = new Date(nextDay.getTime() - OFFSET_MS);
   const coverage: Coverage = to <= startedAt ? 'none' : from > now ? 'future' : from < startedAt ? 'partial' : 'full';
@@ -84,16 +102,13 @@ function periodReport(key: string, firstDay: Date, nextDay: Date, startedAt: Dat
   return {
     ...base,
     access: { byGender: accessBy, total: sum(accessBy) },
-    assessments: ASSESSMENTS.map((a) => {
-      const byGender = byAssessment.get(a.id)!;
-      return { id: a.id, code: a.code, name: a.name, byGender, total: sum(byGender) };
-    }),
+    assessments: ASSESSMENTS.map((a) => ({ id: a.id, code: a.code, name: a.name, ...protect(byAssessment.get(a.id)!, min) })),
     visits: { unconverted: visits.n, stillOpen: visits.open }
   };
 }
 
 /** Every month of a year plus the year itself, each counted directly from the events. */
-export function yearReport(year: number, now = new Date()) {
+export function yearReport(year: number, now = new Date(), minGroup = 0) {
   const row = db.prepare(`SELECT value FROM app_settings WHERE key = 'stats_started_at'`).get() as { value: string };
   const statsStartedAt = row.value.replace(' ', 'T') + 'Z';
   const startedAt = new Date(statsStartedAt);
@@ -102,8 +117,9 @@ export function yearReport(year: number, now = new Date()) {
     year,
     statsStartedAt,
     genders: GENDERS,
+    minGroupSize: minGroup,
     months: Array.from({ length: 12 }, (_, m) =>
-      periodReport(`${year}-${String(m + 1).padStart(2, '0')}`, day(m), day(m + 1), startedAt, now)),
-    total: periodReport(String(year), day(0), day(12), startedAt, now)
+      periodReport(`${year}-${String(m + 1).padStart(2, '0')}`, day(m), day(m + 1), startedAt, now, minGroup)),
+    total: periodReport(String(year), day(0), day(12), startedAt, now, minGroup)
   };
 }

@@ -41,9 +41,9 @@ test('the old account endpoints are gone', async () => {
   for (const path of ['/auth/register', '/auth/login']) assert.equal((await b.call('POST', path, body)).status, 404, path);
 });
 
-test('all six age ranges and the existing sex options are accepted', async () => {
+test('all six age ranges and all four sex options are accepted', async () => {
   for (const ageRange of ['under20', '20-29', '30-39', '40-49', '50-59', '60plus']) {
-    for (const gender of ['female', 'male', 'unspecified']) {
+    for (const gender of ['female', 'male', 'diverse', 'unspecified']) {
       const b = new Browser(server.base);
       const res = await b.call('POST', '/profile', { ageRange, gender });
       assert.equal(res.status, 201, `${ageRange} ${gender}`);

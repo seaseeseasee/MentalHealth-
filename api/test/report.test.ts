@@ -36,7 +36,7 @@ test('a browser active in two months counts once in each month and once in the y
   assert.equal(month(r, '2026-11').access!.total, 1);
   assert.equal(month(r, '2026-12').access!.total, 1);
   assert.equal(r.total.access!.total, 1, 'the year is counted directly, not summed from months');
-  assert.deepEqual(r.total.access!.byGender, { female: 1, male: 0, unspecified: 0 });
+  assert.deepEqual(r.total.access!.byGender, { female: 1, male: 0, diverse: 0, unspecified: 0 });
 });
 
 test('when sex changes inside a period the latest access event wins', () => {
@@ -45,8 +45,8 @@ test('when sex changes inside a period the latest access event wins', () => {
   recordAccess({ browserKey: 'b1', userId: u, gender: 'male', now: at('2026-11-03T09:05:00+07:00') });
   recordAccess({ browserKey: 'b1', userId: u, gender: 'unspecified', now: at('2026-12-01T09:00:00+07:00') });
   const r = yearReport(2026, NOW);
-  assert.deepEqual(month(r, '2026-11').access!.byGender, { female: 0, male: 1, unspecified: 0 });
-  assert.deepEqual(r.total.access!.byGender, { female: 0, male: 0, unspecified: 1 });
+  assert.deepEqual(month(r, '2026-11').access!.byGender, { female: 0, male: 1, diverse: 0, unspecified: 0 });
+  assert.deepEqual(r.total.access!.byGender, { female: 0, male: 0, diverse: 0, unspecified: 1 });
 });
 
 test('month and year ends follow Thai time', () => {
@@ -60,8 +60,8 @@ test('month and year ends follow Thai time', () => {
 
   const y26 = yearReport(2026, NOW);
   const y27 = yearReport(2027, NOW);
-  assert.deepEqual(month(y26, '2026-11').access!.byGender, { female: 1, male: 0, unspecified: 0 });
-  assert.deepEqual(month(y26, '2026-12').access!.byGender, { female: 0, male: 1, unspecified: 0 });
+  assert.deepEqual(month(y26, '2026-11').access!.byGender, { female: 1, male: 0, diverse: 0, unspecified: 0 });
+  assert.deepEqual(month(y26, '2026-12').access!.byGender, { female: 0, male: 1, diverse: 0, unspecified: 0 });
   assert.equal(y26.total.access!.total, 2);
   assert.equal(y27.total.access!.total, 1);
   const st5 = (p: typeof y26.total) => p.assessments!.find((a) => a.id === 'st5')!.total;
@@ -84,7 +84,7 @@ test('a repeated assessment counts once per browser per period; different assess
   assert.equal(r.total.assessments!.length, 9, 'every assessment from shared/assessments.ts has a row');
   assert.equal(row(month(r, '2026-11'), 'st5').total, 2);
   assert.equal(row(month(r, '2026-12'), 'st5').total, 1);
-  assert.deepEqual(row(r.total, 'st5').byGender, { female: 1, male: 1, unspecified: 0 });
+  assert.deepEqual(row(r.total, 'st5').byGender, { female: 1, male: 1, diverse: 0, unspecified: 0 });
   assert.equal(row(r.total, 'phq9').total, 1);
   assert.equal(row(r.total, 'eq').total, 0);
 });
@@ -153,4 +153,24 @@ test('deleting a profile removes it from the report', () => {
   const r = yearReport(2026, NOW);
   assert.equal(r.total.access!.total, 0);
   assert.equal(r.total.assessments!.find((a) => a.id === 'st5')!.total, 0);
+});
+
+test('small groups in the assessment table are hidden so no one can be singled out', () => {
+  const u = newProfile();
+  const many = (assessment: string, gender: string, n: number) => {
+    for (let i = 0; i < n; i++) submit(`${assessment}-${gender}-${i}`, u, assessment, gender, '2026-11-02T10:00:00+07:00');
+  };
+  many('st5', 'female', 9);
+  many('st5', 'male', 6);
+  many('st5', 'diverse', 1); // would be 16 − 15 if hidden alone
+  many('phq9', 'male', 3); // the whole row is below the minimum
+
+  const r = yearReport(2026, NOW, 5);
+  assert.equal(r.minGroupSize, 5);
+  const row = (id: string) => r.total.assessments!.find((a) => a.id === id)!;
+  assert.deepEqual(row('st5').byGender, { female: 9, male: null, diverse: null, unspecified: 0 });
+  assert.equal(row('st5').total, 16);
+  assert.deepEqual(row('phq9').byGender, { female: null, male: null, diverse: null, unspecified: null });
+  assert.equal(row('phq9').total, null);
+  assert.equal(row('eq').total, 0, 'nobody at all is shown as 0, not hidden');
 });

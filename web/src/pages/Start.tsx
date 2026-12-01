@@ -21,6 +21,7 @@ export function Start() {
   const [name, setName] = useState(getName);
   const [ageRange, setAgeRange] = useState<AgeRange | ''>('');
   const [gender, setGender] = useState<Gender | ''>('');
+  const [consent, setConsent] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -35,10 +36,11 @@ export function Start() {
     if (!name.trim()) return setError('กรุณาบอกชื่อที่ต้องการให้เรียก');
     if (!ageRange) return setError('กรุณาเลือกช่วงอายุ');
     if (!gender) return setError('กรุณาเลือกเพศ');
+    if (!consent) return setError('กรุณาติ๊กยินยอมให้เก็บข้อมูลสุขภาพก่อนเริ่มใช้งาน');
     setBusy(true);
     setError('');
     try {
-      // The name is deliberately not part of this request.
+      // The name is deliberately not part of this request. The server records the time of consent itself.
       const result = await api.startProfile({ ageRange, gender });
       clearAllDrafts(result.profile.id); // unfinished answers of whoever used this browser before
       saveName(name);
@@ -71,7 +73,7 @@ export function Start() {
         <div className="auth-card">
           <Link to="/" className="auth-back"><Icon name="back" size={18} />กลับหน้าแรก</Link>
           <h1 className="h1" style={{ fontSize: 26 }}>เริ่มใช้งาน</h1>
-          <p className="muted small" style={{ margin: '4px 0 20px' }}>กรอก 3 ช่องนี้ แล้วเริ่มทำแบบประเมินได้เลย</p>
+          <p className="muted small" style={{ margin: '4px 0 20px' }}>กรอก 3 ช่องและยินยอม แล้วเริ่มทำแบบประเมินได้เลย</p>
 
           <form onSubmit={submit} className="stack" style={{ gap: 14 }} noValidate>
             <label className="field">ชื่อที่ต้องการให้เรียก
@@ -93,10 +95,14 @@ export function Start() {
             </label>
             <div className="auth-consent">
               <strong className="row" style={{ gap: 8, fontFamily: 'var(--font-head)', fontWeight: 500, color: 'var(--heading)' }}><Icon name="lock" size={18} />ความเป็นส่วนตัวของคุณ (PDPA)</strong>
-              <p style={{ margin: '4px 0 0' }}>
-                เมื่อกด “เริ่มใช้งาน” คุณยินยอมให้เก็บช่วงอายุ เพศ คำตอบ ผลการประเมิน และบันทึกอารมณ์ เพื่อแสดงผลให้คุณ
+              <p style={{ margin: '4px 0 10px' }}>
+                เราเก็บช่วงอายุ เพศ คำตอบ ผลการประเมิน และบันทึกอารมณ์ เพื่อแสดงผลให้คุณ
                 และนับสถิติภาพรวมที่ไม่ระบุตัวบุคคล โดยใช้คุกกี้รหัสสุ่มประจำเบราว์เซอร์ ลบข้อมูลได้ทุกเมื่อจากหน้าโปรไฟล์
               </p>
+              <label className="row" style={{ gap: 10, cursor: 'pointer', alignItems: 'flex-start' }}>
+                <input id="consent" type="checkbox" className="switch" required checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 2 }} />
+                <span>ฉันยินยอมให้เก็บและใช้ข้อมูลสุขภาพตามที่ระบุข้างต้น</span>
+              </label>
             </div>
             {error && <div className="alert alert-error" role="alert">{error}</div>}
             <button className="btn btn-primary btn-lg btn-block" disabled={busy}>{busy ? 'กำลังเริ่ม…' : 'เริ่มใช้งาน'}</button>

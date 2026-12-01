@@ -12,13 +12,15 @@ export interface PeriodReport {
   coverage: 'none' | 'partial' | 'full' | 'future';
   ongoing: boolean;
   access: { byGender: GenderCounts; total: number } | null;
-  assessments: { id: string; code: string; name: string; byGender: GenderCounts; total: number }[] | null;
+  /** null = a small group, hidden. */
+  assessments: { id: string; code: string; name: string; byGender: Record<Gender, number | null>; total: number | null }[] | null;
   visits: { unconverted: number; stillOpen: number } | null;
 }
 export interface YearReport {
   year: number;
   statsStartedAt: string;
   genders: { id: Gender; label: string }[];
+  minGroupSize: number;
   months: PeriodReport[];
   total: PeriodReport;
 }

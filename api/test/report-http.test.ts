@@ -43,18 +43,19 @@ test('refreshes, form completion, repeats and sex changes are counted per browse
   let res = await report();
   assert.equal(res.data.total.visits.unconverted, 1);
   assert.equal(res.data.total.access.total, 1);
-  assert.deepEqual(res.data.total.access.byGender, { female: 1, male: 0, unspecified: 0 });
+  assert.deepEqual(res.data.total.access.byGender, { female: 1, male: 0, diverse: 0, unspecified: 0 });
   const row = (id: string) => res.data.total.assessments.find((a: any) => a.id === id);
-  assert.equal(row('st5').total, 1);
-  assert.equal(row('phq9').total, 1);
+  // One browser is below the minimum group size, so the assessment rows are hidden; unused ones stay 0.
+  assert.equal(res.data.minGroupSize, 5);
+  assert.equal(row('st5').total, null);
+  assert.equal(row('phq9').total, null);
+  assert.equal(row('eq').total, 0);
 
-  // Changing sex moves the access count; assessment counts follow the latest submission of that assessment.
-  await user.call('PUT', '/profile', { ageRange: '20-29', gender: 'male' });
+  // Changing sex moves the access count.
+  await user.call('PUT', '/profile', { ageRange: '20-29', gender: 'diverse' });
   await user.call('POST', '/results', { assessmentId: 'st5', answers: [1, 1, 1, 1, 1] });
   res = await report();
-  assert.deepEqual(res.data.total.access.byGender, { female: 0, male: 1, unspecified: 0 });
-  assert.deepEqual(row('st5').byGender, { female: 0, male: 1, unspecified: 0 });
-  assert.deepEqual(row('phq9').byGender, { female: 1, male: 0, unspecified: 0 });
+  assert.deepEqual(res.data.total.access.byGender, { female: 0, male: 0, diverse: 1, unspecified: 0 });
 
   // The same browser starting over is still one browser.
   await user.call('DELETE', '/session');

@@ -13,6 +13,7 @@ const ACTION_TH: Record<string, string> = {
   set_role: 'เปลี่ยนสิทธิ์ผู้ใช้',
   set_role_cli: 'เปลี่ยนสิทธิ์ (คำสั่งระบบ)',
   create_staff_cli: 'สร้างบัญชีเจ้าหน้าที่ (คำสั่งระบบ)',
+  data_delete_cli: 'ลบข้อมูล (คำสั่งระบบ)',
   set_min_group_size: 'ตั้งค่าขนาดกลุ่มขั้นต่ำ'
 };
 

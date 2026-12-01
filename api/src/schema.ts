@@ -141,7 +141,7 @@ export function migrate(db: DatabaseSync): void {
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         role TEXT NOT NULL DEFAULT 'user',
         age_range TEXT CHECK (age_range IN ('under20','20-29','30-39','40-49','50-59','60plus')),
-        gender TEXT CHECK (gender IN ('female','male','unspecified'))
+        gender TEXT CHECK (gender IN ('female','male','diverse','unspecified'))
       );
       INSERT INTO users_new (id, email, password_hash, display_name, sex, avatar, notify_mood, consent_at, created_at, role)
         SELECT id, email, password_hash, display_name, sex, avatar, notify_mood, consent_at, created_at, role FROM users;

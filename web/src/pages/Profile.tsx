@@ -148,7 +148,7 @@ export function Profile() {
             </label>
             <label className="settings-row">
               <span className="icon-circle" style={{ width: 38, height: 38, background: '#B98600' }}><Icon name="user" size={18} /></span>
-              <span className="grow" style={{ fontSize: 15 }}>เพศ<span className="caption muted" style={{ display: 'block' }}>ชาย/หญิง ใช้เลือกเกณฑ์ของแบบประเมิน AUDIT-C</span></span>
+              <span className="grow" style={{ fontSize: 15 }}>เพศ<span className="caption muted" style={{ display: 'block' }}>ชาย/หญิง ใช้เลือกเกณฑ์ของ AUDIT-C หากเลือกอื่นจะถามเพศกำเนิดตอนทำ</span></span>
               <select value={user.gender} disabled={saving} onChange={(e) => saveDetails(user.ageRange, e.target.value as Gender)} style={selectStyle}>
                 {GENDERS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
               </select>
