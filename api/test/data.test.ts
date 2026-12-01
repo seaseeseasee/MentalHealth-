@@ -43,13 +43,14 @@ test('deleting an account previews first, then removes everything of that person
   const preview = run('delete-account', 'old@example.com');
   assert.equal(preview.status, 0, preview.stderr);
   assert.match(preview.stdout, /--confirm/);
-  assert.equal(count('users', `email = 'old@example.com'`), 1);
+  assert.equal(count('legacy_identities', `email = 'old@example.com'`), 1);
 
   assert.equal(run('delete-account', 'old@example.com', '--confirm').status, 0);
-  assert.equal(count('users', `email = 'old@example.com'`), 0);
+  assert.equal(count('legacy_identities', `email = 'old@example.com'`), 0);
+  assert.equal(count('users', 'id = 1'), 0);
   assert.equal(count('results'), 0);
   assert.equal(count('moods'), 0);
-  assert.equal(count('users', `email = 'oldstaff@example.com'`), 1);
+  assert.equal(count('legacy_identities', `email = 'oldstaff@example.com'`), 1);
   assert.equal(count('admin_audit', `detail LIKE '%@%'`), 0, 'the audit entry keeps no address');
   assert.notEqual(run('delete-account', 'oldstaff@example.com', '--confirm').status, 0, 'staff accounts are not deleted here');
   removeDir(dir);
@@ -57,11 +58,11 @@ test('deleting an account previews first, then removes everything of that person
 
 test('purging inactive profiles keeps active, signed-in, staff and (by default) former accounts', () => {
   const { dir, sql, count, run } = setup();
-  const profile = (created: string) => sql<{ id: number }>(`INSERT INTO users (avatar, consent_at, created_at, age_range, gender)
-      VALUES ('{}', datetime('now'), datetime('now', '${created}'), '20-29', 'female') RETURNING id`)[0].id;
+  const profile = (created: string) => sql<{ id: number }>(`INSERT INTO users (public_id, avatar, consent_at, created_at, age_range, gender)
+      VALUES (hex(randomblob(16)), '{}', datetime('now'), datetime('now', '${created}'), '20_29', 'female') RETURNING id`)[0].id;
   const idle = profile('-500 days');
   const recentlyUsed = profile('-500 days');
-  sql(`INSERT INTO access_days (browser_key, day, user_id, gender, last_at) VALUES ('b', date('now'), ${recentlyUsed}, 'female', datetime('now'))`);
+  sql(`INSERT INTO usage_events (user_id, type) VALUES (${recentlyUsed}, 'visit')`);
   const signedIn = profile('-500 days');
   sql(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ('h', ${signedIn}, datetime('now', '+1 day'))`);
   const fresh = profile('-1 days');

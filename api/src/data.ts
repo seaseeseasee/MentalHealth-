@@ -16,12 +16,13 @@ function fail(message: string): never {
 const count = (sql: string, ...params: number[]) => (db.prepare(sql).get(...params) as { n: number }).n;
 const audit = (detail: string) => db.prepare(`INSERT INTO admin_audit (admin_id, action, detail) VALUES (NULL, 'data_delete_cli', ?)`).run(detail);
 
-/** A former account holder. Staff accounts are managed with cli.ts, not deleted here. */
+/** A former account holder. Former staff accounts are not handled here. */
 function account(raw: string | undefined) {
   const email = raw?.trim().toLowerCase() ?? '';
-  const row = db.prepare(`SELECT id, email, display_name, sex, consent_at, created_at FROM users WHERE email = ? AND role = 'user'`).get(email) as
+  const row = db.prepare(`SELECT u.id, l.email, l.display_name, u.sex, u.consent_at, u.created_at
+      FROM legacy_identities l JOIN users u ON u.id = l.user_id WHERE l.email = ? AND l.role = 'user'`).get(email) as
     { id: number; email: string; display_name: string | null; sex: string | null; consent_at: string; created_at: string } | undefined;
-  return row ?? fail('ไม่พบบัญชีผู้ใช้นี้ (บัญชีเจ้าหน้าที่จัดการด้วย cli.ts)');
+  return row ?? fail('ไม่พบบัญชีเดิมนี้');
 }
 
 if (cmd === 'export-account') {
@@ -50,10 +51,10 @@ if (cmd === 'export-account') {
   const includeAccounts = args.includes('--include-accounts');
   const cutoff = `-${days} days`;
   // Idle = created, last used, last result and last mood are all older than the cutoff, and no session is alive.
-  const idle = `role = 'user' AND ${includeAccounts ? '1' : 'email IS NULL'}
+  const idle = `legacy_staff = 0 AND ${includeAccounts ? '1' : 'NOT EXISTS (SELECT 1 FROM legacy_identities l WHERE l.user_id = users.id)'}
     AND created_at < datetime('now', ?)
     AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = users.id AND s.expires_at > datetime('now'))
-    AND NOT EXISTS (SELECT 1 FROM access_days a WHERE a.user_id = users.id AND a.last_at >= datetime('now', ?))
+    AND NOT EXISTS (SELECT 1 FROM usage_events a WHERE a.user_id = users.id AND a.created_at >= datetime('now', ?))
     AND NOT EXISTS (SELECT 1 FROM results r WHERE r.user_id = users.id AND r.created_at >= datetime('now', ?))
     AND NOT EXISTS (SELECT 1 FROM moods m WHERE m.user_id = users.id AND m.day >= date('now', ?))`;
   const params = [cutoff, cutoff, cutoff, cutoff];

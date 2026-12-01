@@ -1,4 +1,4 @@
-// The visitor session: whether the "start using" form has been completed. Staff sign-in is in admin/staff.tsx.
+// The anonymous user session. Staff sign-in is in admin/staff.tsx.
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { api, useLiveData, type Profile } from './api.ts';
@@ -24,12 +24,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const inAdmin = pathname === '/admin' || pathname.startsWith('/admin/');
 
-  // On load, on every page change and when the tab regains focus. The server counts the visit from this
-  // call, so staff pages do not make it.
+  // On load, on every page change and when the tab regains focus. This is what records a visit, so staff pages
+  // do not do it.
   useLiveData(() => {
     if (inAdmin) return;
     api.session()
-      .then(({ profile }) => setProfile(profile))
+      .then(({ user }) => setProfile(user))
       .catch(() => undefined)
       .finally(() => setChecked(true));
   }, [pathname]);
@@ -41,7 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const endSession = useCallback(async () => {
-    await api.endSession();
+    await api.logout();
     forget();
   }, [forget]);
 

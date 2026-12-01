@@ -3,24 +3,19 @@
 import express from 'express';
 import { db } from './db.ts';
 import {
-  ADMIN_COOKIE, ADMIN_HOURS, staffForToken, createStaffSession, destroyStaffSession, isLimited, countAttempt, type StaffRole
+  ADMIN_COOKIE, ADMIN_HOURS, staffForToken, staffRoleFor, createStaffSession, destroyStaffSession, isLimited, countAttempt
 } from './auth.ts';
-import { verifyPassword, hashPassword } from './password.ts';
-import { yearReport } from './reporting.ts';
+import { assessmentsReport, overviewReport, usersReport, visitorsReport, type GenderKey } from './dashboard.ts';
 import {
-  activity, assessmentStats, audit, minGroupSize, overview, parseRange, riskStats, userStats, type Granularity, type Range
+  activity, assessmentStats, audit, minGroupSize, overview, parseRange, riskStats, thaiToday, userStats, type Granularity, type Range
 } from './analytics.ts';
 import { ASSESSMENTS } from '../../shared/assessments.ts';
-
-export type Role = 'user' | StaffRole;
-export const ROLES: Role[] = ['user', 'analyst', 'admin'];
+import { isGender } from '../../shared/profile.ts';
 
 function requireStaff(req: any, res: any, next: any) {
   const staff = staffForToken(req.cookies?.[ADMIN_COOKIE]);
   if (!staff) return res.status(401).json({ error: 'กรุณาเข้าสู่ระบบเจ้าหน้าที่' });
-  req.userId = staff.id;
   req.role = staff.role;
-  req.staff = staff;
   next();
 }
 
@@ -80,24 +75,17 @@ export const adminRouter = express.Router();
 const cookieOptions = () => ({
   httpOnly: true, sameSite: 'strict' as const, secure: process.env.COOKIE_SECURE === 'true', path: '/api/admin'
 });
-const NO_ACCOUNT = hashPassword('no such account'); // compared when the address is unknown, so both cases take as long
 
 adminRouter.post('/login', (req, res) => {
-  const { email, password } = req.body ?? {};
-  const address = typeof email === 'string' ? email.trim().toLowerCase() : '';
-  const keys = [`admin-ip:${req.ip}`, `admin:${address}`];
-  if (keys.some((k) => isLimited(k, 10))) return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
-  const row = db.prepare(`SELECT id, password_hash FROM users WHERE email = ? AND role IN ('admin','analyst')`)
-    .get(address) as { id: number; password_hash: string | null } | undefined;
-  const ok = verifyPassword(typeof password === 'string' ? password : '', row?.password_hash ?? NO_ACCOUNT);
-  if (!row?.password_hash || !ok) {
-    keys.forEach((k) => countAttempt(k));
-    return res.status(401).json({ error: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' });
+  const key = `admin:${req.ip}`;
+  if (isLimited(key, 10)) return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
+  const role = staffRoleFor(req.body?.password);
+  if (!role) {
+    countAttempt(key);
+    return res.status(401).json({ error: 'รหัสผ่านไม่ถูกต้อง' });
   }
-  const token = createStaffSession(row.id);
-  res.cookie(ADMIN_COOKIE, token, { ...cookieOptions(), maxAge: ADMIN_HOURS * 3600_000 });
-  const staff = staffForToken(token)!;
-  res.json({ staff: { email: staff.email, displayName: staff.displayName, role: staff.role } });
+  res.cookie(ADMIN_COOKIE, createStaffSession(role), { ...cookieOptions(), maxAge: ADMIN_HOURS * 3600_000 });
+  res.json({ staff: { role } });
 });
 
 adminRouter.post('/logout', (req, res) => {
@@ -109,14 +97,57 @@ adminRouter.post('/logout', (req, res) => {
 
 adminRouter.use(requireStaff);
 
-adminRouter.get('/me', (req: any, res) => res.json({ staff: { email: req.staff.email, displayName: req.staff.displayName, role: req.role } }));
+adminRouter.get('/me', (req: any, res) => res.json({ staff: { role: req.role } }));
 
-// ---- Access, assessment and visit counts ----
-adminRouter.get('/report', (req, res) => {
-  const thisYear = Number(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 4));
-  const year = req.query.year === undefined ? thisYear : Number(req.query.year);
-  if (!Number.isInteger(year) || year < 2000 || year > 2100) return res.status(400).json({ error: 'ปีไม่ถูกต้อง' });
-  res.json(yearReport(year, new Date(), minGroupSize()));
+// ---- Dashboard: users, assessments, visitors ----
+/** An optional whole number within bounds; null means the input is invalid. */
+function whole(value: unknown, min: number, max: number): number | undefined | null {
+  if (value === undefined || value === '') return undefined;
+  if (typeof value !== 'string' || !/^\d{1,4}$/.test(value)) return null;
+  const n = Number(value);
+  return n >= min && n <= max ? n : null;
+}
+
+/** ?year=&month= or ?from=&to= as a Thai date range. */
+function dashboardRange(q: Record<string, unknown>): { from: string; to: string } | string {
+  const year = whole(q.year, 2000, 2100);
+  const month = whole(q.month, 1, 12);
+  if (year === null || month === null) return 'ปีหรือเดือนไม่ถูกต้อง';
+  if (year !== undefined) {
+    const from = `${year}-${String(month ?? 1).padStart(2, '0')}-01`;
+    const to = new Date(Date.UTC(year, month ?? 12, 0)).toISOString().slice(0, 10);
+    return { from, to };
+  }
+  const range = parseRange(q);
+  return typeof range === 'string' ? range : { from: range.from, to: range.to };
+}
+
+const genderFilter = (value: unknown): GenderKey | undefined | null =>
+  value === undefined || value === '' ? undefined : isGender(value) || value === 'unknown' ? value : null;
+
+adminRouter.get('/dashboard/overview', (_req, res) => res.json(overviewReport(minGroupSize())));
+
+adminRouter.get('/dashboard/users', (req, res) => {
+  const year = whole(req.query.year, 2000, 2100);
+  const month = whole(req.query.month, 1, 12);
+  const gender = genderFilter(req.query.gender);
+  if (year === null || month === null || gender === null) return res.status(400).json({ error: 'ตัวกรองไม่ถูกต้อง' });
+  res.json(usersReport({ year: year ?? Number(thaiToday().slice(0, 4)), month, gender }, minGroupSize()));
+});
+
+adminRouter.get('/dashboard/assessments', (req, res) => {
+  const range = dashboardRange(req.query);
+  const gender = genderFilter(req.query.gender);
+  const id = req.query.assessmentId === undefined || req.query.assessmentId === '' ? undefined : req.query.assessmentId;
+  if (typeof range === 'string') return res.status(400).json({ error: range });
+  if (gender === null || (id !== undefined && !ASSESSMENTS.some((a) => a.id === id))) return res.status(400).json({ error: 'ตัวกรองไม่ถูกต้อง' });
+  res.json(assessmentsReport({ ...range, assessmentId: id as string | undefined, gender }, minGroupSize()));
+});
+
+adminRouter.get('/dashboard/visitors', (req, res) => {
+  const range = dashboardRange(req.query);
+  if (typeof range === 'string') return res.status(400).json({ error: range });
+  res.json(visitorsReport(range));
 });
 
 adminRouter.get('/overview', withRange((r, _req, res) => res.json(overview(r))));
@@ -155,7 +186,7 @@ adminRouter.get('/reports/:type', withRange((r, req, res) => {
   } else {
     return res.status(404).json({ error: 'ไม่พบรายงาน' });
   }
-  audit(req.userId, 'export_csv', `${type} ${r.from}..${r.to}`);
+  audit('export_csv', `${type} ${r.from}..${r.to}`);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="mindease-${type}-${r.from}-${r.to}.csv"`);
   res.send(body);
@@ -164,7 +195,7 @@ adminRouter.get('/reports/:type', withRange((r, req, res) => {
 /** The client calls this when an admin prints a report, so printing is audited like CSV export. */
 adminRouter.post('/reports/printed', (req: any, res) => {
   const type = typeof req.body?.type === 'string' ? req.body.type.slice(0, 40) : 'unknown';
-  audit(req.userId, 'print_report', type);
+  audit('print_report', type);
   res.json({ ok: true });
 });
 
@@ -186,26 +217,7 @@ adminRouter.put('/assessment-settings/:id', requireAdminRole, (req: any, res) =>
   if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'ข้อมูลไม่ถูกต้อง' });
   db.prepare(`INSERT INTO assessment_settings (assessment_id, enabled) VALUES (?, ?)
               ON CONFLICT(assessment_id) DO UPDATE SET enabled = excluded.enabled`).run(a.id, req.body.enabled ? 1 : 0);
-  audit(req.userId, req.body.enabled ? 'enable_assessment' : 'disable_assessment', a.code);
-  res.json({ ok: true });
-});
-
-// ---- Staff roles (only lists staff accounts; never lists ordinary users) ----
-adminRouter.get('/roles', requireAdminRole, (_req, res) => {
-  const staff = db.prepare(`SELECT email, display_name, role FROM users WHERE role IN ('admin','analyst') ORDER BY role, email`).all() as
-    { email: string; display_name: string; role: Role }[];
-  res.json({ staff: staff.map((s) => ({ email: s.email, displayName: s.display_name, role: s.role })) });
-});
-
-adminRouter.put('/roles', requireAdminRole, (req: any, res) => {
-  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-  const role = req.body?.role as Role;
-  if (!email || !ROLES.includes(role)) return res.status(400).json({ error: 'ข้อมูลไม่ถูกต้อง' });
-  const target = db.prepare('SELECT id, role FROM users WHERE email = ? AND password_hash IS NOT NULL').get(email) as { id: number; role: Role } | undefined;
-  if (!target) return res.status(404).json({ error: 'ไม่พบบัญชีนี้ (สร้างบัญชีเจ้าหน้าที่ด้วยคำสั่ง create-staff ก่อน)' });
-  if (target.id === req.userId && role !== 'admin') return res.status(400).json({ error: 'ไม่สามารถลดสิทธิ์ของตัวเองได้' });
-  db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, target.id);
-  audit(req.userId, 'set_role', `${email} → ${role}`);
+  audit(req.body.enabled ? 'enable_assessment' : 'disable_assessment', a.code);
   res.json({ ok: true });
 });
 
@@ -219,6 +231,6 @@ adminRouter.put('/settings', requireAdminRole, (req: any, res) => {
   if (!Number.isInteger(n) || n < 5 || n > 50) return res.status(400).json({ error: 'ค่าต้องเป็นจำนวนเต็ม 5–50' });
   db.prepare(`INSERT INTO app_settings (key, value) VALUES ('min_group_size', ?)
               ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(String(n));
-  audit(req.userId, 'set_min_group_size', String(n));
+  audit('set_min_group_size', String(n));
   res.json({ ok: true, minGroupSize: n });
 });

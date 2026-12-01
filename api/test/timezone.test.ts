@@ -27,9 +27,9 @@ test('periods have no gaps and cross year ends', () => {
 });
 
 test('an event at 01:00 Thai time counts on that Thai day, not the UTC day before', () => {
-  db.prepare(`INSERT INTO users (email, password_hash, display_name, avatar, consent_at, created_at)
-              VALUES ('tz@example.com', 'x', 'tz', '{}', datetime('now'), '2026-11-08 18:00:00')`).run();
-  const uid = (db.prepare(`SELECT id FROM users WHERE email = 'tz@example.com'`).get() as { id: number }).id;
+  db.prepare(`INSERT INTO users (public_id, avatar, consent_at, created_at)
+              VALUES ('tz-user', '{}', datetime('now'), '2026-11-08 18:00:00')`).run();
+  const uid = (db.prepare(`SELECT id FROM users WHERE public_id = 'tz-user'`).get() as { id: number }).id;
   db.prepare(`INSERT INTO usage_events (user_id, type, created_at) VALUES (?, 'visit', '2026-11-08 18:00:00')`).run(uid);
   for (let i = 0; i < 5; i++) {
     db.prepare(`INSERT INTO results (user_id, assessment_id, answers, score, max_score, level, band_label, created_at)

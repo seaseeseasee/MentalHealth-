@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getAssessment } from '../../../shared/assessments.ts';
 import { api, thaiDate, useLiveData, type Stats } from '../api.ts';
-import { useLocalName } from '../localName.ts';
+import { saveName, useLocalName } from '../localName.ts';
 import { Icon } from '../components/Icon.tsx';
 import { AssessmentCards } from '../components/AssessmentCards.tsx';
 import { AssessmentIcon, LevelChip } from '../components/ui.tsx';
@@ -20,6 +20,24 @@ function greeting(): string {
   if (h < 12) return 'สวัสดีตอนเช้า';
   if (h < 17) return 'สวัสดีตอนบ่าย';
   return 'สวัสดีตอนเย็น';
+}
+
+/** Shown when the browser storage holding the name has been cleared. Saving stays on this device. */
+function NameCard() {
+  const [draft, setDraft] = useState('');
+  return (
+    <section className="card" style={{ marginTop: 16 }} aria-labelledby="name-card-h">
+      <h2 id="name-card-h" className="h2">อยากให้เราเรียกคุณว่าอะไร</h2>
+      <p className="small muted" style={{ margin: '2px 0 10px' }}>เก็บไว้ในเบราว์เซอร์นี้เท่านั้น</p>
+      <form className="row" style={{ flexWrap: 'wrap', gap: 8 }} onSubmit={(e) => { e.preventDefault(); saveName(draft); }}>
+        <label className="field grow" style={{ minWidth: 180 }}>
+          <span className="sr-only">ชื่อที่ต้องการให้เรียก</span>
+          <input id="preferred-name" autoComplete="off" maxLength={40} value={draft} onChange={(e) => setDraft(e.target.value)} />
+        </label>
+        <button className="btn btn-primary" style={{ minHeight: 44, fontSize: 15 }} disabled={!draft.trim()}>บันทึกชื่อ</button>
+      </form>
+    </section>
+  );
 }
 
 export function Dashboard() {
@@ -99,6 +117,8 @@ export function Dashboard() {
           <span className="small"><Link to="/history" style={{ fontWeight: 600 }}>ดูประวัติและแนวโน้ม</Link></span>
         </div>
       </section>
+
+      {!name && <NameCard />}
 
       <div className="home-row">
         <section className="card" aria-labelledby="mood-h">

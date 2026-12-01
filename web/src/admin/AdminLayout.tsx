@@ -15,14 +15,16 @@ const PRESETS: { id: Preset; label: string }[] = [
 ];
 
 const MENU = [
-  { to: '/admin', label: 'รายงานผู้เข้าใช้งาน', icon: 'users', end: true },
-  { to: '/admin/overview', label: 'Dashboard ภาพรวม', icon: 'home' },
-  { to: '/admin/users', label: 'สถิติการใช้งาน', icon: 'chart' },
-  { to: '/admin/assessments', label: 'สถิติแบบประเมิน', icon: 'tests' },
+  { to: '/admin', label: 'Overview ภาพรวม', icon: 'home', end: true },
+  { to: '/admin/analytics/users', label: 'User Analytics ผู้ใช้งาน', icon: 'users' },
+  { to: '/admin/analytics/assessments', label: 'Assessment Analytics แบบประเมิน', icon: 'tests' },
+  { to: '/admin/analytics/visitors', label: 'Visitor Analytics ผู้เข้าชม', icon: 'chart' },
+  { to: '/admin/overview', label: 'การดำเนินงาน', icon: 'history' },
+  { to: '/admin/users', label: 'สถิติการใช้งาน', icon: 'clock' },
+  { to: '/admin/assessments', label: 'เริ่มทำ / สำเร็จ', icon: 'check' },
   { to: '/admin/risk', label: 'วิเคราะห์ระดับความเสี่ยง', icon: 'shield' },
   { to: '/admin/reports', label: 'รายงานผล', icon: 'file' },
   { to: '/admin/assessment-config', label: 'จัดการแบบประเมิน', icon: 'pen' },
-  { to: '/admin/roles', label: 'ผู้ใช้งานและสิทธิ์', icon: 'lock' },
   { to: '/admin/settings', label: 'ตั้งค่าระบบ', icon: 'settings' }
 ];
 
@@ -82,7 +84,8 @@ export function AdminLayout() {
 
   const search = params.toString() ? `?${params.toString()}` : '';
   const current = MENU.find((m) => (m.end ? location.pathname === m.to : location.pathname.startsWith(m.to))) ?? MENU[0];
-  const showRange = !['/admin', '/admin/assessment-config', '/admin/roles', '/admin/settings'].includes(location.pathname);
+  // The four analytics pages have their own filters.
+  const showRange = !['/admin', '/admin/assessment-config', '/admin/settings'].includes(location.pathname) && !location.pathname.startsWith('/admin/analytics/');
 
   return (
     <Ctx.Provider value={{ range, preset, label: rangeLabel(range) }}>
@@ -136,8 +139,8 @@ export function AdminLayout() {
               </Link>
             )}
             <div className="admin-account no-print">
-              <span>{user.displayName.slice(0, 1)}</span>
-              <span><b>{user?.displayName}</b><small>{user?.role === 'admin' ? 'admin' : 'analyst'}</small></span>
+              <span>{user.role === 'admin' ? 'A' : 'V'}</span>
+              <span><b>{user.role === 'admin' ? 'ผู้ดูแลระบบ' : 'ผู้วิเคราะห์'}</b><small>{user.role}</small></span>
             </div>
           </header>
           <div className="admin-content">

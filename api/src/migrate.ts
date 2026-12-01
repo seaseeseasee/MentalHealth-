@@ -3,6 +3,7 @@
 //   node src/migrate.ts backup [file]
 //   node src/migrate.ts migrate
 //   node src/migrate.ts restore <backup file> --confirm
+//   node src/migrate.ts purge-identities [--confirm]     erase the e-mails and names kept from old accounts
 import { DatabaseSync } from 'node:sqlite';
 import { copyFileSync, existsSync, rmSync } from 'node:fs';
 import { migrate, schemaVersion, SCHEMA_VERSION } from './schema.ts';
@@ -25,8 +26,8 @@ function backup(from: string, to: string): void {
   console.log(`สำรองข้อมูลไว้ที่ ${to}`);
 }
 
-if (!['status', 'backup', 'migrate', 'restore'].includes(cmd)) {
-  fail('usage: node src/migrate.ts status | backup [file] | migrate | restore <file> --confirm');
+if (!['status', 'backup', 'migrate', 'restore', 'purge-identities'].includes(cmd)) {
+  fail('usage: node src/migrate.ts status | backup [file] | migrate | restore <file> --confirm | purge-identities [--confirm]');
 }
 if (cmd !== 'restore' && !existsSync(dbPath)) fail(`ไม่พบฐานข้อมูล ${dbPath}`);
 
@@ -37,8 +38,10 @@ if (cmd === 'status') {
   console.log(`ฐานข้อมูล: ${dbPath}`);
   console.log(version >= SCHEMA_VERSION ? `เวอร์ชัน ${version}: เป็นปัจจุบันแล้ว` : `เวอร์ชัน ${version}: ต้อง migrate`);
   // Counts only: no e-mail address, name or answer is ever printed.
-  console.log(`บัญชีที่มีอีเมล ${n('SELECT COUNT(*) AS n FROM users WHERE email IS NOT NULL')}`);
-  console.log(`บัญชีที่มีชื่อที่ใช้แสดง ${n('SELECT COUNT(*) AS n FROM users WHERE display_name IS NOT NULL')}`);
+  const identities = version >= SCHEMA_VERSION ? 'legacy_identities' : 'users';
+  console.log(`บัญชีที่มีอีเมล ${n(`SELECT COUNT(*) AS n FROM ${identities} WHERE email IS NOT NULL`)}`);
+  console.log(`บัญชีที่มีชื่อที่ใช้แสดง ${n(`SELECT COUNT(*) AS n FROM ${identities} WHERE display_name IS NOT NULL`)}`);
+  console.log(`ผู้ใช้ (แถวในตาราง users) ${n('SELECT COUNT(*) AS n FROM users')}`);
   console.log(`ผลการประเมิน ${n('SELECT COUNT(*) AS n FROM results')}`);
   console.log(`บันทึกอารมณ์ ${n('SELECT COUNT(*) AS n FROM moods')}`);
   db.close();
@@ -54,10 +57,24 @@ if (cmd === 'status') {
     backup(dbPath, `${dbPath}.pre-v${SCHEMA_VERSION}-${stamp()}.bak`);
     const target = new DatabaseSync(dbPath);
     target.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;');
-    migrate(target);
+    const counts = migrate(target)!;
     target.close();
-    console.log('migrate สำเร็จ ข้อมูลเดิมยังอยู่ครบ');
+    for (const [table, count] of Object.entries(counts.before)) console.log(`  ${table} ${count} → ${counts.after[table]}`);
+    console.log('migrate สำเร็จ จำนวนแถวเท่าเดิมทุกตาราง');
   }
+} else if (cmd === 'purge-identities') {
+  const db = new DatabaseSync(dbPath);
+  if (schemaVersion(db) < SCHEMA_VERSION) fail('ต้อง migrate ก่อน');
+  const n = (db.prepare('SELECT COUNT(*) AS n FROM legacy_identities').get() as { n: number }).n;
+  if (arg !== '--confirm') {
+    console.log(`จะลบอีเมล ชื่อ และรหัสผ่านของบัญชีเดิม ${n} บัญชีอย่างถาวร ผลประเมินยังอยู่ ยังไม่ได้ลบ ใส่ --confirm เพื่อลบจริง`);
+  } else {
+    db.exec('PRAGMA secure_delete = ON; DELETE FROM legacy_identities; DELETE FROM legacy_audit_details;');
+    db.exec('VACUUM');
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    console.log(`ลบข้อมูลระบุตัวตนของ ${n} บัญชีแล้ว ไฟล์สำรองเก่ายังมีข้อมูลนี้อยู่ ให้จัดการแยกต่างหาก`);
+  }
+  db.close();
 } else {
   if (!arg || !existsSync(arg)) fail('ระบุไฟล์สำรองที่มีอยู่จริง');
   if (flag !== '--confirm') fail('การกู้คืนจะแทนที่ฐานข้อมูลปัจจุบัน ใส่ --confirm เพื่อยืนยัน (หยุด API ก่อน)');

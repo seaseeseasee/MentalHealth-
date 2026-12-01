@@ -41,8 +41,8 @@ export function Profile() {
     setSaving(true);
     setMessage('');
     try {
-      const { profile } = await request();
-      setProfile(profile);
+      const { user: updated } = await request();
+      setProfile(updated);
       setMessage(note);
     } catch (e) {
       setMessage((e as Error).message);

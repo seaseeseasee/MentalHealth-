@@ -1,7 +1,11 @@
 // Database schema and migrations. Nothing here runs on import; db.ts and migrate.ts decide when.
 import type { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+/** Tables whose rows a migration must never lose. */
+const PRESERVED = ['users', 'sessions', 'results', 'moods', 'assessment_attempts', 'usage_events'];
 
 /** Tables as the account-based version created them. Additive and safe to run repeatedly. */
 function applyBaseSchema(db: DatabaseSync): void {
@@ -116,67 +120,94 @@ export function needsApproval(db: DatabaseSync): boolean {
   return db.prepare('SELECT 1 FROM users LIMIT 1').get() !== undefined;
 }
 
+function rowCounts(db: DatabaseSync): Record<string, number> {
+  return Object.fromEntries(PRESERVED.map((t) => [t, (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n]));
+}
+
+type OldUser = {
+  id: number; email: string; password_hash: string; display_name: string; sex: string | null; avatar: string;
+  notify_mood: number; consent_at: string; created_at: string; role: string;
+};
+
 /**
- * Version 1: anonymous profiles instead of accounts, and the new statistics.
- * `users` is rebuilt so e-mail, password and display name may be empty; every existing row is copied unchanged
- * and keeps its id. Not reversible in place: restore the backup to go back.
+ * Version 2: anonymous users. `users` is rebuilt without e-mail, password, name or role; every row keeps its
+ * internal id (so results, moods and sessions stay attached) and gets a random public id. The removed identity
+ * columns are moved to `legacy_identities`, which the application never reads; `migrate.ts purge-identities`
+ * erases them once the data owner approves. Runs in one transaction and aborts if any row count changes.
+ * To go back, restore the backup.
  */
-export function migrate(db: DatabaseSync): void {
-  if (schemaVersion(db) >= SCHEMA_VERSION) return;
+export function migrate(db: DatabaseSync): { before: Record<string, number>; after: Record<string, number> } | null {
+  const version = schemaVersion(db);
+  if (version >= SCHEMA_VERSION) return null;
+  if (version === 1) throw new Error('This database was written by an unreleased development build; restore a backup of the released version first');
   db.exec('PRAGMA foreign_keys = OFF'); // must be off while a referenced table is rebuilt
   db.exec('BEGIN IMMEDIATE');
   try {
     applyBaseSchema(db);
+    const before = rowCounts(db);
     const seq = db.prepare(`SELECT seq FROM sqlite_sequence WHERE name = 'users'`).get() as { seq: number } | undefined;
+    const old = db.prepare('SELECT * FROM users').all() as OldUser[];
     db.exec(`
       CREATE TABLE users_new (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        email TEXT UNIQUE,
-        password_hash TEXT,
-        display_name TEXT,
-        sex TEXT,
+        id INTEGER PRIMARY KEY AUTOINCREMENT,          -- internal key, never leaves the server
+        public_id TEXT NOT NULL UNIQUE,                -- random anonymous user id (UUID v4)
+        age_range TEXT CHECK (age_range IN ('under_20','20_29','30_39','40_49','50_59','60_plus')),
+        gender TEXT CHECK (gender IN ('male','female','other','prefer_not_to_say')),
+        sex TEXT,                                      -- birth sex kept from old accounts, used only for scoring history
         avatar TEXT NOT NULL,
         notify_mood INTEGER NOT NULL DEFAULT 1,
         consent_at TEXT NOT NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        role TEXT NOT NULL DEFAULT 'user',
-        age_range TEXT CHECK (age_range IN ('under20','20-29','30-39','40-49','50-59','60plus')),
-        gender TEXT CHECK (gender IN ('female','male','diverse','unspecified'))
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        legacy_staff INTEGER NOT NULL DEFAULT 0        -- former staff account: not counted as a user
       );
-      INSERT INTO users_new (id, email, password_hash, display_name, sex, avatar, notify_mood, consent_at, created_at, role)
-        SELECT id, email, password_hash, display_name, sex, avatar, notify_mood, consent_at, created_at, role FROM users;
+      CREATE TABLE legacy_identities (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        email TEXT, password_hash TEXT, display_name TEXT, role TEXT
+      );
+      CREATE TABLE legacy_audit_details (audit_id INTEGER PRIMARY KEY, detail TEXT);
+    `);
+    const addUser = db.prepare(`INSERT INTO users_new (id, public_id, sex, avatar, notify_mood, consent_at, created_at, updated_at, legacy_staff)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    const addIdentity = db.prepare('INSERT INTO legacy_identities (user_id, email, password_hash, display_name, role) VALUES (?, ?, ?, ?, ?)');
+    for (const u of old) {
+      addUser.run(u.id, randomUUID(), u.sex, u.avatar, u.notify_mood, u.consent_at, u.created_at, u.created_at, u.role === 'user' ? 0 : 1);
+    }
+    db.exec(`
       DROP TABLE users;
       ALTER TABLE users_new RENAME TO users;
+    `);
+    for (const u of old) addIdentity.run(u.id, u.email, u.password_hash, u.display_name, u.role);
+    db.exec(`
+      -- Role changes recorded e-mail addresses; move them next to the other identities.
+      INSERT INTO legacy_audit_details (audit_id, detail) SELECT id, detail FROM admin_audit WHERE detail LIKE '%@%';
+      UPDATE admin_audit SET detail = NULL WHERE detail LIKE '%@%';
+      DELETE FROM app_settings WHERE key = 'bootstrap_admin';
 
-      -- Which browser and profile sex a result was submitted with. Empty for results saved before version 1.
-      ALTER TABLE results ADD COLUMN browser_key TEXT;
+      -- Gender at the time of submission. Empty for results saved before this version.
       ALTER TABLE results ADD COLUMN profile_gender TEXT;
 
-      -- One row per browser, profile and Thai day on which it used the app after completing the form.
-      CREATE TABLE access_days (
-        browser_key TEXT NOT NULL,
-        day TEXT NOT NULL,
-        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        gender TEXT NOT NULL,
-        last_at TEXT NOT NULL,
-        PRIMARY KEY (browser_key, day, user_id)
-      );
-      CREATE INDEX access_day ON access_days(day);
-
-      -- One row per visit (ends after 30 idle minutes). entered = the form was completed or already valid.
-      CREATE TABLE visit_rounds (
+      -- One row per visit (ends after 30 idle minutes), registered or not. No user id, address or user agent.
+      CREATE TABLE visits (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         token_hash TEXT NOT NULL UNIQUE,
+        visitor_hash TEXT NOT NULL,                    -- random first-party browser id, hashed
         started_at TEXT NOT NULL,
         last_seen_at TEXT NOT NULL,
-        entered INTEGER NOT NULL DEFAULT 0
+        registered INTEGER NOT NULL DEFAULT 0
       );
-      CREATE INDEX visit_started ON visit_rounds(started_at, entered);
+      CREATE INDEX visits_started ON visits(started_at, visitor_hash);
 
-      -- Staff sign-in is separate from the visitor session.
+      -- Monthly totals that replace visit rows older than the retention period.
+      CREATE TABLE visit_monthly (
+        month TEXT PRIMARY KEY, visits INTEGER NOT NULL, unique_visitors INTEGER NOT NULL,
+        registered_visits INTEGER NOT NULL, registered_visitors INTEGER NOT NULL
+      );
+
+      -- Staff sign in with passwords from the environment; no staff identity is stored.
       CREATE TABLE admin_sessions (
         token_hash TEXT PRIMARY KEY,
-        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK (role IN ('admin','analyst')),
         expires_at TEXT NOT NULL
       );
     `);
@@ -185,10 +216,14 @@ export function migrate(db: DatabaseSync): void {
       if (!changed) db.prepare(`INSERT INTO sqlite_sequence (name, seq) VALUES ('users', ?)`).run(seq.seq);
     }
     db.prepare(`INSERT OR IGNORE INTO app_settings (key, value) VALUES ('stats_started_at', datetime('now'))`).run();
+    const after = rowCounts(db);
+    const lost = PRESERVED.filter((t) => before[t] !== after[t]);
+    if (lost.length) throw new Error(`row count changed in ${lost.join(', ')}`);
     const broken = db.prepare('PRAGMA foreign_key_check').all();
     if (broken.length) throw new Error(`foreign key check failed (${broken.length} rows)`);
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     db.exec('COMMIT');
+    return { before, after };
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;

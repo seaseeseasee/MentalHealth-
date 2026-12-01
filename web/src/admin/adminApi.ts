@@ -4,26 +4,39 @@ import type { Gender } from '../../../shared/profile.ts';
 import { request } from '../api.ts';
 
 export interface RangeQuery { from: string; to: string }
-export interface Staff { email: string; displayName: string; role: 'admin' | 'analyst' }
+export interface Staff { role: 'admin' | 'analyst' }
 
-type GenderCounts = Record<Gender, number>;
-export interface PeriodReport {
-  key: string;
-  coverage: 'none' | 'partial' | 'full' | 'future';
-  ongoing: boolean;
-  access: { byGender: GenderCounts; total: number } | null;
-  /** null = a small group, hidden. */
-  assessments: { id: string; code: string; name: string; byGender: Record<Gender, number | null>; total: number | null }[] | null;
-  visits: { unconverted: number; stillOpen: number } | null;
+export type GenderKey = Gender | 'unknown';
+type ByGender = Partial<Record<GenderKey, number | null>>;
+interface GenderColumn { id: GenderKey; label: string }
+
+export interface UsersReport {
+  year: number; availableYears: number[]; genders: GenderColumn[]; minGroupSize: number; total: number | null;
+  months: { month: string; future: boolean; byGender: ByGender; total: number | null }[];
+  yearTotal: { byGender: ByGender; total: number | null };
+  yearly: { year: number; total: number | null }[];
 }
-export interface YearReport {
-  year: number;
-  statsStartedAt: string;
-  genders: { id: Gender; label: string }[];
+export interface AssessmentsReport {
+  range: RangeQuery; genders: GenderColumn[]; minGroupSize: number;
+  rows: { id: string; code: string; name: string; byGender: ByGender; uniqueUsers: number | null; attempts: number | null }[];
+  totals: { uniqueUsers: number | null; attempts: number | null };
+}
+export interface VisitorFigures {
+  visits: number | null; uniqueVisitors: number | null; registeredVisitors: number | null; unregisteredVisitors: number | null;
+}
+export interface VisitorsReport {
+  range: RangeQuery; granularity: 'day' | 'month'; startedAt: string; retentionDays: number; archived: boolean;
+  summary: VisitorFigures & { registeredVisits: number | null; conversionRate: number | null };
+  series: (VisitorFigures & { period: string })[];
+}
+export interface DashboardOverview {
   minGroupSize: number;
-  months: PeriodReport[];
-  total: PeriodReport;
+  users: { total: number | null; thisYear: number | null; thisMonth: number | null };
+  assessments: { uniqueUsers: number | null; attempts: number | null };
+  visitorsRange: RangeQuery;
+  visitors: VisitorsReport['summary'];
 }
+
 export type Granularity = 'day' | 'month' | 'year';
 
 export interface Overview {
@@ -83,9 +96,12 @@ const qs = (r: RangeQuery, extra: Record<string, string | undefined> = {}) => {
 
 export const adminApi = {
   me: () => request<{ staff: Staff }>('GET', '/admin/me'),
-  login: (email: string, password: string) => request<{ staff: Staff }>('POST', '/admin/login', { email, password }),
-  logout: () => request<{ ok: true }>('POST', '/admin/logout'),
-  report: (year: number) => request<YearReport>('GET', `/admin/report?year=${year}`),
+  login: (password: string) => request<{ staff: Staff }>('POST', '/admin/login', { password }),
+  logout: () => request<{ ok: true }>('POST', '/admin/logout', {}),
+  dashboardOverview: () => request<DashboardOverview>('GET', '/admin/dashboard/overview'),
+  dashboardUsers: (q: Record<string, string>) => request<UsersReport>('GET', `/admin/dashboard/users?${new URLSearchParams(q)}`),
+  dashboardAssessments: (q: Record<string, string>) => request<AssessmentsReport>('GET', `/admin/dashboard/assessments?${new URLSearchParams(q)}`),
+  dashboardVisitors: (q: Record<string, string>) => request<VisitorsReport>('GET', `/admin/dashboard/visitors?${new URLSearchParams(q)}`),
   overview: (r: RangeQuery) => request<Overview>('GET', `/admin/overview?${qs(r)}`),
   users: (r: RangeQuery, g?: Granularity) => request<UserStats>('GET', `/admin/users?${qs(r, { granularity: g })}`),
   assessments: (r: RangeQuery, g?: Granularity) => request<AssessmentStats>('GET', `/admin/assessments?${qs(r, { granularity: g })}`),
@@ -95,8 +111,6 @@ export const adminApi = {
   printed: (type: string) => request<{ ok: true }>('POST', '/admin/reports/printed', { type }),
   assessmentSettings: () => request<{ assessments: { id: string; code: string; name: string; status: 'standard' | 'draft'; source: string; items: number; minutes: number; enabled: boolean }[] }>('GET', '/admin/assessment-settings'),
   setAssessmentEnabled: (id: string, enabled: boolean) => request<{ ok: true }>('PUT', `/admin/assessment-settings/${id}`, { enabled }),
-  roles: () => request<{ staff: { email: string; displayName: string; role: 'admin' | 'analyst' }[] }>('GET', '/admin/roles'),
-  setRole: (email: string, role: 'user' | 'analyst' | 'admin') => request<{ ok: true }>('PUT', '/admin/roles', { email, role }),
   settings: () => request<{ minGroupSize: number }>('GET', '/admin/settings'),
   setSettings: (minGroupSize: number) => request<{ ok: true }>('PUT', '/admin/settings', { minGroupSize })
 };

@@ -34,7 +34,7 @@ export function AssessmentList() {
   return (
     <main className="screen">
       <header>
-        {!user && <Link to="/" className="auth-back"><Icon name="back" size={18} />กลับหน้าแรก</Link>}
+        {!user && <Link to="/welcome" className="auth-back"><Icon name="back" size={18} />กลับหน้าแรก</Link>}
         <h1 className="h1">เลือกแบบประเมิน</h1>
         <p className="small muted" style={{ margin: '2px 0 0' }}>เลือกเรื่องที่อยากเช็กใจวันนี้</p>
       </header>

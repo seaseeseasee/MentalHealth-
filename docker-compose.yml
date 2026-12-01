@@ -9,9 +9,11 @@ services:
       NODE_ENV: production
       DB_PATH: /data/mindease.db
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      # Dashboard administrator, created or updated on start. Password: at least 12 characters.
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      # Dashboard passwords (at least 12 characters). ANALYST_PASSWORD gives read-only access.
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ANALYST_PASSWORD: ${ANALYST_PASSWORD:-}
+      # Days to keep individual visit and usage rows before only monthly totals remain (minimum 90).
+      ANALYTICS_RETENTION_DAYS: ${ANALYTICS_RETENTION_DAYS:-400}
     volumes:
       - mindease-data:/data
     restart: unless-stopped

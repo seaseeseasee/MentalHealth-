@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const ADMIN = { email: 'boss@example.com', password: 'correct-horse-battery' };
+export const ADMIN_PASSWORD = 'correct-horse-battery';
+export const ANALYST_PASSWORD = 'analyst-read-only-pass';
 
 const src = (name: string) => fileURLToPath(new URL(`../src/${name}`, import.meta.url));
 const NODE_ARGS = ['--disable-warning=ExperimentalWarning'];
@@ -28,7 +29,7 @@ export async function startServer(env: Record<string, string>): Promise<Server> 
   const base = `http://127.0.0.1:${port}/api`;
   let output = '';
   const child: ChildProcess = spawn(process.execPath, [...NODE_ARGS, src('server.ts')], {
-    env: { ...process.env, ADMIN_EMAIL: '', ADMIN_PASSWORD: '', ...env, PORT: String(port) },
+    env: { ...process.env, ADMIN_PASSWORD: '', ANALYST_PASSWORD: '', ...env, PORT: String(port) },
     stdio: 'pipe'
   });
   child.stdout?.on('data', (d) => { output += d; });
@@ -48,9 +49,10 @@ export async function startServer(env: Record<string, string>): Promise<Server> 
   throw new Error('server did not start: ' + output);
 }
 
-/** One browser: keeps whatever cookies the server sets. */
+/** One browser: keeps whatever cookies the server sets and sends the header the web app sends. */
 export class Browser {
   jar = new Map<string, string>();
+  setCookies: string[] = [];
   base: string;
   ua: string;
   constructor(base: string, ua = 'Mozilla/5.0 (X11; Linux x86_64)') {
@@ -58,14 +60,15 @@ export class Browser {
     this.ua = ua;
   }
 
-  async call(method: string, path: string, body?: unknown) {
+  async call(method: string, path: string, body?: unknown, headers: Record<string, string> = { 'x-mindease': '1' }) {
     const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
     const res = await fetch(this.base + path, {
       method,
-      headers: { 'content-type': 'application/json', cookie, 'user-agent': this.ua },
+      headers: { 'content-type': 'application/json', cookie, 'user-agent': this.ua, ...headers },
       body: body === undefined ? undefined : JSON.stringify(body)
     });
     for (const line of res.headers.getSetCookie()) {
+      this.setCookies.push(line);
       const [pair] = line.split(';');
       const at = pair.indexOf('=');
       const name = pair.slice(0, at);
@@ -79,11 +82,15 @@ export class Browser {
     return { status: res.status, data, text, headers: res.headers };
   }
 
-  enter(ageRange = '20-29', gender = 'female') {
-    return this.call('POST', '/profile', { ageRange, gender });
+  register(ageRange = '20_29', gender = 'female') {
+    return this.call('POST', '/auth/register', { ageRange, gender });
   }
 
-  adminLogin(email = ADMIN.email, password = ADMIN.password) {
-    return this.call('POST', '/admin/login', { email, password });
+  visit() {
+    return this.call('POST', '/visits', {});
+  }
+
+  adminLogin(password = ADMIN_PASSWORD) {
+    return this.call('POST', '/admin/login', { password });
   }
 }

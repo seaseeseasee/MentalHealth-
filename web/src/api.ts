@@ -4,7 +4,8 @@ import type { AgeRange, Gender } from '../../shared/profile.ts';
 import type { AvatarConfig } from './components/Avatar.tsx';
 
 export interface Profile {
-  id: number;
+  /** Random anonymous user id. */
+  id: string;
   ageRange: AgeRange;
   gender: Gender;
   /** Used to pick scoring bands (AUDIT-C); empty when the visitor chose not to say. */
@@ -13,6 +14,7 @@ export interface Profile {
   notifyMood: boolean;
   consentAt: string;
   createdAt: string;
+  updatedAt: string;
 }
 
 export interface Result {
@@ -49,7 +51,8 @@ export async function request<T>(method: string, path: string, body?: unknown): 
     method,
     credentials: 'same-origin',
     cache: 'no-store',
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    // The server refuses changes without this header, which pages on other sites cannot add.
+    headers: { 'X-MindEase': '1', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined
   });
   const data = await res.json().catch(() => ({}));
@@ -57,19 +60,30 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   return data as T;
 }
 
-// Several effects can ask for the session at once; share the request so one page load is counted once.
-let pendingSession: Promise<{ profile: Profile | null }> | null = null;
+// Several effects can ask at once; share the work so one page load is recorded once.
+let pending: Promise<{ user: Profile | null }> | null = null;
+
+/** Records the page view, then reads who is signed in (null when not registered). */
+async function checkIn(): Promise<{ user: Profile | null }> {
+  await request('POST', '/visits', {}).catch(() => undefined);
+  try {
+    return await request<{ user: Profile }>('GET', '/auth/me');
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return { user: null };
+    throw e;
+  }
+}
 
 export const api = {
   session: () => {
-    pendingSession ??= request<{ profile: Profile | null }>('GET', '/session').finally(() => { pendingSession = null; });
-    return pendingSession;
+    pending ??= checkIn().finally(() => { pending = null; });
+    return pending;
   },
-  startProfile: (body: { ageRange: AgeRange; gender: Gender }) => request<{ profile: Profile }>('POST', '/profile', body),
-  updateProfile: (body: { ageRange: AgeRange; gender: Gender }) => request<{ profile: Profile }>('PUT', '/profile', body),
+  register: (body: { ageRange: AgeRange; gender: Gender }) => request<{ user: Profile }>('POST', '/auth/register', body),
+  updateProfile: (body: { ageRange: AgeRange; gender: Gender }) => request<{ user: Profile }>('PUT', '/profile', body),
   updatePreferences: (body: Partial<{ avatar: AvatarConfig; notifyMood: boolean }>) =>
-    request<{ profile: Profile }>('PUT', '/preferences', body),
-  endSession: () => request<{ ok: true }>('DELETE', '/session'),
+    request<{ user: Profile }>('PUT', '/preferences', body),
+  logout: () => request<{ ok: true }>('POST', '/auth/logout', {}),
   deleteData: () => request<{ ok: true }>('DELETE', '/me'),
   submitResult: (body: { assessmentId: string; answers: number[]; sex?: Sex | null; attemptId?: number }) =>
     request<{ result: Result }>('POST', '/results', body),

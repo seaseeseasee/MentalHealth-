@@ -1,7 +1,12 @@
 // A database as the account-based version (main, commit 5aafc57) wrote it. The schema is copied verbatim.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, scryptSync } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { hashPassword } from '../src/password.ts';
+
+/** Password hashing as the account-based version did it. */
+function hashPassword(password: string): string {
+  const salt = randomBytes(16);
+  return `${salt.toString('hex')}:${scryptSync(password, salt, 64).toString('hex')}`;
+}
 
 const SCHEMA = `
   PRAGMA journal_mode = WAL;

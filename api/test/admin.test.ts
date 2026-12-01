@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { ADMIN, Browser, removeDir, runScript, startServer, tempDir, type Server } from './helpers.ts';
+import { ADMIN_PASSWORD, ANALYST_PASSWORD, Browser, removeDir, startServer, tempDir, type Server } from './helpers.ts';
 
 const dir = tempDir('mindease-test-');
 const DB_PATH = join(dir, 'test.db');
@@ -13,7 +13,7 @@ let base: string;
 const MOBILE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148';
 
 before(async () => {
-  server = await startServer({ DB_PATH, ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password });
+  server = await startServer({ DB_PATH, ADMIN_PASSWORD, ANALYST_PASSWORD });
   base = server.base;
 });
 after(async () => {
@@ -30,12 +30,12 @@ test('analytics end to end', async () => {
 
   // A visitor cannot reach any admin route.
   const user = new Browser(base, MOBILE_UA);
-  assert.equal((await user.enter()).status, 201);
-  for (const path of ['/admin/overview', '/admin/risk', '/admin/users', '/admin/reports/risk', '/admin/roles']) {
+  assert.equal((await user.register()).status, 201);
+  for (const path of ['/admin/overview', '/admin/risk', '/admin/users', '/admin/reports/risk']) {
     assert.equal((await user.call('GET', path)).status, 401, path);
   }
   // Role cannot be self-assigned through the profile endpoint.
-  assert.equal((await user.call('PUT', '/profile', { ageRange: '20-29', gender: 'female', role: 'admin' })).status, 400);
+  assert.equal((await user.call('PUT', '/profile', { ageRange: '20_29', gender: 'female', role: 'admin' })).status, 400);
 
   // Attempts: opening the same questionnaire twice in a day is one attempt.
   const a1 = await user.call('POST', '/attempts', { assessmentId: 'phq9' });
@@ -48,7 +48,7 @@ test('analytics end to end', async () => {
   // 6 more users each complete PHQ-9 (good) without an attemptId (older client path).
   for (let i = 2; i <= 7; i++) {
     const c = new Browser(base);
-    await c.enter();
+    await c.register();
     await c.call('POST', '/results', { assessmentId: 'phq9', answers: PHQ_GOOD });
   }
 
@@ -113,16 +113,11 @@ test('analytics end to end', async () => {
   assert.equal((await user.call('POST', '/attempts', { assessmentId: 'st5' })).status, 403);
   assert.equal((await user.call('POST', '/results', { assessmentId: 'st5', answers: [0, 0, 0, 0, 0] })).status, 403);
 
-  // Analyst can read but not change anything; admin cannot demote themselves.
-  const made = runScript('cli.ts', ['create-staff', 'second@example.com', 'admin'], { DB_PATH, STAFF_PASSWORD: 'second-password-1' });
-  assert.equal(made.status, 0, made.stderr);
-  assert.equal((await admin.call('PUT', '/admin/roles', { email: 'second@example.com', role: 'analyst' })).status, 200);
+  // Analyst can read but not change anything.
   const analyst = new Browser(base);
-  assert.equal((await analyst.adminLogin('second@example.com', 'second-password-1')).status, 200);
+  assert.equal((await analyst.adminLogin(ANALYST_PASSWORD)).status, 200);
   assert.equal((await analyst.call('GET', '/admin/overview')).status, 200);
   assert.equal((await analyst.call('PUT', '/admin/assessment-settings/st5', { enabled: true })).status, 403);
-  assert.equal((await analyst.call('GET', '/admin/roles')).status, 403);
-  assert.equal((await admin.call('PUT', '/admin/roles', { email: ADMIN.email, role: 'user' })).status, 400);
 
   // Bad date input is rejected.
   assert.equal((await admin.call('GET', '/admin/overview?from=2026-13-01')).status, 400);

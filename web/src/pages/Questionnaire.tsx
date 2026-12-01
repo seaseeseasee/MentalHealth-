@@ -16,11 +16,11 @@ interface Draft {
 
 export const DRAFT_PREFIX = 'mindease:draft:';
 
-function draftKey(userId: number | undefined, id: string) {
+function draftKey(userId: string | undefined, id: string) {
   return `${DRAFT_PREFIX}${userId ?? 'anon'}:${id}`;
 }
 
-export function loadDraft(userId: number | undefined, id: string): Draft | null {
+export function loadDraft(userId: string | undefined, id: string): Draft | null {
   try {
     const raw = localStorage.getItem(draftKey(userId, id));
     return raw ? (JSON.parse(raw) as Draft) : null;
@@ -29,7 +29,7 @@ export function loadDraft(userId: number | undefined, id: string): Draft | null 
   }
 }
 
-function saveDraft(userId: number | undefined, id: string, draft: Draft | null) {
+function saveDraft(userId: string | undefined, id: string, draft: Draft | null) {
   try {
     if (draft) localStorage.setItem(draftKey(userId, id), JSON.stringify(draft));
     else localStorage.removeItem(draftKey(userId, id));
@@ -39,7 +39,7 @@ function saveDraft(userId: number | undefined, id: string, draft: Draft | null) 
 }
 
 /** Removes unfinished answers from this browser, optionally keeping those of one profile. */
-export function clearAllDrafts(keepUserId?: number) {
+export function clearAllDrafts(keepUserId?: string) {
   try {
     Object.keys(localStorage)
       .filter((k) => k.startsWith(DRAFT_PREFIX) && !(keepUserId !== undefined && k.startsWith(`${DRAFT_PREFIX}${keepUserId}:`)))

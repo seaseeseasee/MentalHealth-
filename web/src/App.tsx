@@ -6,7 +6,11 @@ import { Welcome } from './pages/Welcome.tsx';
 import { Start } from './pages/Start.tsx';
 import { AdminLogin } from './admin/AdminLogin.tsx';
 import { RequireStaff } from './admin/staff.tsx';
-import { AccessReport } from './admin/AccessReport.tsx';
+import { DashboardHome } from './admin/analytics/DashboardHome.tsx';
+import { UserAnalytics } from './admin/analytics/UserAnalytics.tsx';
+import { AssessmentAnalytics } from './admin/analytics/AssessmentAnalytics.tsx';
+import { VisitorAnalytics } from './admin/analytics/VisitorAnalytics.tsx';
+import { useLocalName } from './localName.ts';
 import { Dashboard } from './pages/Dashboard.tsx';
 import { AssessmentList } from './pages/AssessmentList.tsx';
 import { AssessmentDetail } from './pages/AssessmentDetail.tsx';
@@ -21,7 +25,7 @@ import { UserStats } from './admin/UserStats.tsx';
 import { AssessmentStats } from './admin/AssessmentStats.tsx';
 import { RiskAnalytics } from './admin/RiskAnalytics.tsx';
 import { Reports } from './admin/Reports.tsx';
-import { AssessmentConfig, Roles, Settings } from './admin/Manage.tsx';
+import { AssessmentConfig, Settings } from './admin/Manage.tsx';
 
 function WithNav({ children }: { children: ReactNode }) {
   return (
@@ -51,6 +55,12 @@ function PublicOnly({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/** First visit (no name saved in this browser and no session): go straight to the start steps. */
+function Entry() {
+  const name = useLocalName();
+  return name ? <Welcome /> : <Navigate to="/start" replace />;
+}
+
 export function App() {
   const { pathname } = useLocation();
   // Block body on purpose: newer browsers return a Promise from scrollTo, which
@@ -62,7 +72,8 @@ export function App() {
   return (
     <div className="app">
       <Routes>
-        <Route path="/" element={<PublicOnly><Welcome /></PublicOnly>} />
+        <Route path="/" element={<PublicOnly><Entry /></PublicOnly>} />
+        <Route path="/welcome" element={<PublicOnly><Welcome /></PublicOnly>} />
         <Route path="/start" element={<Start />} />
         {/* Links to the former account pages. */}
         <Route path="/login" element={<Navigate to="/start" replace />} />
@@ -77,14 +88,16 @@ export function App() {
         <Route path="/profile" element={<WithNav><Profile /></WithNav>} />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/admin" element={<RequireStaff><AdminLayout /></RequireStaff>}>
-          <Route index element={<AccessReport />} />
+          <Route index element={<DashboardHome />} />
+          <Route path="analytics/users" element={<UserAnalytics />} />
+          <Route path="analytics/assessments" element={<AssessmentAnalytics />} />
+          <Route path="analytics/visitors" element={<VisitorAnalytics />} />
           <Route path="overview" element={<Overview />} />
           <Route path="users" element={<UserStats />} />
           <Route path="assessments" element={<AssessmentStats />} />
           <Route path="risk" element={<RiskAnalytics />} />
           <Route path="reports" element={<Reports />} />
           <Route path="assessment-config" element={<AssessmentConfig />} />
-          <Route path="roles" element={<Roles />} />
           <Route path="settings" element={<Settings />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -143,8 +143,8 @@ export function overview(r: Range) {
     range: { from: r.from, to: r.to },
     trackingStartedAt: trackingStartedAt(),
     users: {
-      total: count(`SELECT COUNT(*) AS n FROM users WHERE role = 'user' AND created_at < ?`, r.toUtc),
-      newInRange: count(`SELECT COUNT(*) AS n FROM users WHERE role = 'user' AND created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
+      total: count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at < ?`, r.toUtc),
+      newInRange: count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
       activeInRange: count(`SELECT COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
       assessorsInRange: count(`SELECT COUNT(DISTINCT user_id) AS n FROM results WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc)
     },
@@ -183,7 +183,7 @@ export function userStats(r: Range, g: Granularity) {
   const visits = keyed(`SELECT ${p} AS k, COUNT(*) AS n FROM usage_events WHERE created_at >= ? AND created_at < ? GROUP BY k`);
   const visitors = keyed(`SELECT ${p} AS k, COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ? GROUP BY k`);
   const assessors = keyed(`SELECT ${p} AS k, COUNT(DISTINCT user_id) AS n FROM results WHERE created_at >= ? AND created_at < ? GROUP BY k`);
-  const newUsers = keyed(`SELECT ${p} AS k, COUNT(*) AS n FROM users WHERE role = 'user' AND created_at >= ? AND created_at < ? GROUP BY k`);
+  const newUsers = keyed(`SELECT ${p} AS k, COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at >= ? AND created_at < ? GROUP BY k`);
 
   const series = periodsBetween(r, g).map((k) => ({
     period: k,
@@ -210,7 +210,7 @@ export function userStats(r: Range, g: Granularity) {
   const returning = count(`SELECT COUNT(*) AS n FROM (
       SELECT user_id FROM usage_events WHERE created_at >= ? AND created_at < ?
       GROUP BY user_id HAVING COUNT(DISTINCT strftime('%Y-%m-%d', created_at, '${TZ}')) >= 2)`, r.fromUtc, r.toUtc);
-  const newInRange = count(`SELECT COUNT(*) AS n FROM users WHERE role = 'user' AND created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc);
+  const newInRange = count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc);
 
   const peakHour = hours.some((n) => n > 0) ? hours.indexOf(Math.max(...hours)) : null;
 
@@ -219,7 +219,7 @@ export function userStats(r: Range, g: Granularity) {
     granularity: g,
     trackingStartedAt: trackingStartedAt(),
     totals: {
-      registered: count(`SELECT COUNT(*) AS n FROM users WHERE role = 'user' AND created_at < ?`, r.toUtc),
+      registered: count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at < ?`, r.toUtc),
       newInRange,
       active,
       returning,
@@ -390,7 +390,7 @@ export function activity() {
   return {
     completed24h: count(`SELECT COUNT(*) AS n FROM results WHERE created_at >= ?`, since(24)),
     started24h: count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE started_at >= ?`, since(24)),
-    newUsers24h: count(`SELECT COUNT(*) AS n FROM users WHERE role = 'user' AND created_at >= ?`, since(24)),
+    newUsers24h: count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at >= ?`, since(24)),
     visits24h: count(`SELECT COUNT(*) AS n FROM usage_events WHERE created_at >= ?`, since(24)),
     crisis7d: suppress(count(`SELECT COUNT(*) AS n FROM results WHERE crisis = 1 AND created_at >= ?`, since(24 * 7)), min),
     adminEvents: events.map((e) => ({ action: e.action, detail: e.detail, at: e.created_at.replace(' ', 'T') + 'Z' }))
@@ -417,6 +417,7 @@ export function recordVisit(userId: number, userAgent: string | undefined, type:
   db.prepare(`INSERT INTO usage_events (user_id, type, device) VALUES (?, ?, ?)`).run(userId, type, deviceClass(userAgent));
 }
 
-export function audit(adminId: number, action: string, detail?: string) {
-  db.prepare(`INSERT INTO admin_audit (admin_id, action, detail) VALUES (?, ?, ?)`).run(adminId, action, detail ?? null);
+/** Staff actions are recorded without any staff identity. */
+export function audit(action: string, detail?: string) {
+  db.prepare(`INSERT INTO admin_audit (admin_id, action, detail) VALUES (NULL, ?, ?)`).run(action, detail ?? null);
 }
