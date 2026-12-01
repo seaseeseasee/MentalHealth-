@@ -9,7 +9,7 @@ import { loadDraft } from './Questionnaire.tsx';
 
 export function AssessmentDetail() {
   const { id = '' } = useParams();
-  const { user } = useAuth();
+  const { profile: user } = useAuth();
   const [disabled, setDisabled] = useState(false);
   const a = getAssessment(id);
 

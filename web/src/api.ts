@@ -1,17 +1,18 @@
 import { useEffect } from 'react';
 import type { Level, Sex, DomainScore } from '../../shared/assessments.ts';
+import type { AgeRange, Gender } from '../../shared/profile.ts';
 import type { AvatarConfig } from './components/Avatar.tsx';
 
-export interface User {
+export interface Profile {
   id: number;
-  email: string;
-  displayName: string;
+  ageRange: AgeRange;
+  gender: Gender;
+  /** Used to pick scoring bands (AUDIT-C); empty when the visitor chose not to say. */
   sex: Sex | null;
   avatar: AvatarConfig;
   notifyMood: boolean;
   consentAt: string;
   createdAt: string;
-  role: 'user' | 'analyst' | 'admin';
 }
 
 export interface Result {
@@ -56,15 +57,20 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   return data as T;
 }
 
+// Several effects can ask for the session at once; share the request so one page load is counted once.
+let pendingSession: Promise<{ profile: Profile | null }> | null = null;
+
 export const api = {
-  me: () => request<{ user: User }>('GET', '/auth/me'),
-  register: (body: { email: string; password: string; displayName: string; consent: boolean }) =>
-    request<{ user: User }>('POST', '/auth/register', body),
-  login: (body: { email: string; password: string }) => request<{ user: User }>('POST', '/auth/login', body),
-  logout: () => request<{ ok: true }>('POST', '/auth/logout'),
-  updateProfile: (body: Partial<{ displayName: string; avatar: AvatarConfig; notifyMood: boolean; sex: Sex | null }>) =>
-    request<{ user: User }>('PUT', '/profile', body),
-  deleteAccount: () => request<{ ok: true }>('DELETE', '/me'),
+  session: () => {
+    pendingSession ??= request<{ profile: Profile | null }>('GET', '/session').finally(() => { pendingSession = null; });
+    return pendingSession;
+  },
+  startProfile: (body: { ageRange: AgeRange; gender: Gender }) => request<{ profile: Profile }>('POST', '/profile', body),
+  updateProfile: (body: { ageRange: AgeRange; gender: Gender }) => request<{ profile: Profile }>('PUT', '/profile', body),
+  updatePreferences: (body: Partial<{ avatar: AvatarConfig; notifyMood: boolean }>) =>
+    request<{ profile: Profile }>('PUT', '/preferences', body),
+  endSession: () => request<{ ok: true }>('DELETE', '/session'),
+  deleteData: () => request<{ ok: true }>('DELETE', '/me'),
   submitResult: (body: { assessmentId: string; answers: number[]; sex?: Sex | null; attemptId?: number }) =>
     request<{ result: Result }>('POST', '/results', body),
   results: (assessmentId?: string) =>
@@ -75,8 +81,6 @@ export const api = {
   startAttempt: (assessmentId: string) => request<{ attemptId: number }>('POST', '/attempts', { assessmentId }),
   availability: () => request<{ disabled: string[] }>('GET', '/assessments/availability')
 };
-
-export const isStaff = (u: User | null | undefined) => u?.role === 'admin' || u?.role === 'analyst';
 
 /** Runs `load` now, and again whenever the user comes back to this tab or window. */
 export function useLiveData(load: () => void, deps: unknown[] = []) {

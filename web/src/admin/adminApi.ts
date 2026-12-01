@@ -1,8 +1,27 @@
 import { useEffect, useState } from 'react';
 import type { Level } from '../../../shared/assessments.ts';
+import type { Gender } from '../../../shared/profile.ts';
 import { request } from '../api.ts';
 
 export interface RangeQuery { from: string; to: string }
+export interface Staff { email: string; displayName: string; role: 'admin' | 'analyst' }
+
+type GenderCounts = Record<Gender, number>;
+export interface PeriodReport {
+  key: string;
+  coverage: 'none' | 'partial' | 'full' | 'future';
+  ongoing: boolean;
+  access: { byGender: GenderCounts; total: number } | null;
+  assessments: { id: string; code: string; name: string; byGender: GenderCounts; total: number }[] | null;
+  visits: { unconverted: number; stillOpen: number } | null;
+}
+export interface YearReport {
+  year: number;
+  statsStartedAt: string;
+  genders: { id: Gender; label: string }[];
+  months: PeriodReport[];
+  total: PeriodReport;
+}
 export type Granularity = 'day' | 'month' | 'year';
 
 export interface Overview {
@@ -51,7 +70,7 @@ export interface RiskStats {
 
 export interface Activity {
   completed24h: number; started24h: number; newUsers24h: number; visits24h: number; crisis7d: number | null;
-  adminEvents: { action: string; detail: string | null; admin: string | null; at: string }[];
+  adminEvents: { action: string; detail: string | null; at: string }[];
 }
 
 const qs = (r: RangeQuery, extra: Record<string, string | undefined> = {}) => {
@@ -61,6 +80,10 @@ const qs = (r: RangeQuery, extra: Record<string, string | undefined> = {}) => {
 };
 
 export const adminApi = {
+  me: () => request<{ staff: Staff }>('GET', '/admin/me'),
+  login: (email: string, password: string) => request<{ staff: Staff }>('POST', '/admin/login', { email, password }),
+  logout: () => request<{ ok: true }>('POST', '/admin/logout'),
+  report: (year: number) => request<YearReport>('GET', `/admin/report?year=${year}`),
   overview: (r: RangeQuery) => request<Overview>('GET', `/admin/overview?${qs(r)}`),
   users: (r: RangeQuery, g?: Granularity) => request<UserStats>('GET', `/admin/users?${qs(r, { granularity: g })}`),
   assessments: (r: RangeQuery, g?: Granularity) => request<AssessmentStats>('GET', `/admin/assessments?${qs(r, { granularity: g })}`),

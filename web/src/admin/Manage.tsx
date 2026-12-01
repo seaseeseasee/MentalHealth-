@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useAuth } from '../auth.tsx';
+import { useStaff } from './staff.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { AssessmentIcon } from '../components/ui.tsx';
 import { ASSESSMENTS } from '../../../shared/assessments.ts';
@@ -11,8 +11,8 @@ function ReadOnlyNote() {
 }
 
 export function AssessmentConfig() {
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const { staff: user } = useStaff();
+  const isAdmin = user.role === 'admin';
   const [rev, setRev] = useState(0);
   const [msg, setMsg] = useState('');
   const s = useAdminData(() => adminApi.assessmentSettings(), String(rev));
@@ -66,8 +66,8 @@ export function AssessmentConfig() {
 }
 
 export function Roles() {
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const { staff: user } = useStaff();
+  const isAdmin = user.role === 'admin';
   const [rev, setRev] = useState(0);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'analyst' | 'admin' | 'user'>('analyst');
@@ -102,7 +102,7 @@ export function Roles() {
       <section className="a-card">
         <div className="a-card-head"><h2>กำหนดสิทธิ์</h2></div>
         <form className="a-form" onSubmit={submit}>
-          <label>อีเมลของบัญชี (ต้องสมัครสมาชิกแล้ว)
+          <label>อีเมลของบัญชีเจ้าหน้าที่ (สร้างด้วยคำสั่ง create-staff แล้ว)
             <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
           </label>
           <label>บทบาท
@@ -134,8 +134,8 @@ export function Roles() {
 }
 
 export function Settings() {
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const { staff: user } = useStaff();
+  const isAdmin = user.role === 'admin';
   const [rev, setRev] = useState(0);
   const [value, setValue] = useState<number | ''>('');
   const [msg, setMsg] = useState('');
@@ -176,10 +176,10 @@ export function Settings() {
       <section className="a-card">
         <div className="a-card-head"><h2>การเก็บข้อมูลเพื่อการวิเคราะห์</h2></div>
         <ul className="small" style={{ margin: 0, paddingLeft: 20, lineHeight: 1.8 }}>
-          <li>การเข้าใช้งาน: บันทึกเมื่อล็อกอิน และเมื่อเปิดแอปห่างจากครั้งก่อนอย่างน้อย 30 นาที เก็บเพียงประเภทอุปกรณ์ ไม่เก็บ IP หรือ User-Agent เต็ม</li>
+          <li>การเข้าใช้งาน: บันทึกเมื่อกรอกฟอร์ม และเมื่อเปิดแอปห่างจากครั้งก่อนอย่างน้อย 30 นาที เก็บเพียงประเภทอุปกรณ์ ไม่เก็บ IP หรือ User-Agent เต็ม</li>
           <li>การเริ่มทำแบบประเมิน: บันทึกเมื่อเปิดหน้าทำแบบประเมิน ไม่เก็บคำตอบระหว่างทำ (คำตอบระหว่างทำอยู่ในเครื่องผู้ใช้)</li>
-          <li>เมื่อผู้ใช้ลบผลหรือลบบัญชี ข้อมูลของผู้ใช้นั้นถูกลบออกจากสถิติด้วย ตัวเลขย้อนหลังจึงอาจลดลงได้</li>
-          <li>ผู้ดูแลระบบคนแรกกำหนดผ่านตัวแปร ADMIN_EMAILS หรือคำสั่ง <code>node src/cli.ts set-role</code> บนเซิร์ฟเวอร์</li>
+          <li>เมื่อผู้ใช้ลบผลหรือลบข้อมูลของตน ข้อมูลของผู้ใช้นั้นถูกลบออกจากสถิติด้วย ตัวเลขย้อนหลังจึงอาจลดลงได้</li>
+          <li>ผู้ดูแลระบบกำหนดผ่านตัวแปร ADMIN_EMAIL และ ADMIN_PASSWORD หรือคำสั่ง <code>node src/cli.ts create-staff</code> บนเซิร์ฟเวอร์</li>
         </ul>
       </section>
     </div>

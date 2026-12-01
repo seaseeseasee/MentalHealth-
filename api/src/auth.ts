@@ -1,55 +1,74 @@
-import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+// Two independent kinds of session: the visitor who filled in the form, and staff who signed in.
 import { db } from './db.ts';
+import { randomToken, sha256 } from './password.ts';
 
 export const SESSION_COOKIE = 'me_session';
-const SESSION_DAYS = 30;
+export const ADMIN_COOKIE = 'me_admin';
+export const SESSION_DAYS = 30;
+export const ADMIN_HOURS = 12;
 
-export function hashPassword(password: string): string {
-  const salt = randomBytes(16);
-  const hash = scryptSync(password, salt, 64);
-  return `${salt.toString('hex')}:${hash.toString('hex')}`;
-}
+export type StaffRole = 'admin' | 'analyst';
 
-export function verifyPassword(password: string, stored: string): boolean {
-  const [saltHex, hashHex] = stored.split(':');
-  if (!saltHex || !hashHex) return false;
-  const expected = Buffer.from(hashHex, 'hex');
-  const actual = scryptSync(password, Buffer.from(saltHex, 'hex'), expected.length);
-  return timingSafeEqual(actual, expected);
-}
-
-function sha256(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
-}
-
-export function createSession(userId: number): { token: string; maxAgeMs: number } {
-  const token = randomBytes(32).toString('base64url');
+export function createSession(userId: number): string {
+  const token = randomToken();
   db.prepare(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, datetime('now', ?))`)
     .run(sha256(token), userId, `+${SESSION_DAYS} days`);
-  return { token, maxAgeMs: SESSION_DAYS * 24 * 60 * 60 * 1000 };
+  return token;
+}
+
+/** Keeps an active visitor signed in: expiry is counted from the last use. */
+export function renewSession(token: string): void {
+  db.prepare(`UPDATE sessions SET expires_at = datetime('now', ?) WHERE token_hash = ?`).run(`+${SESSION_DAYS} days`, sha256(token));
 }
 
 export function destroySession(token: string): void {
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
 }
 
-export function userIdForToken(token: string | undefined): number | null {
+/**
+ * The non-staff row behind a visitor session. `entered` is false for a cookie issued by the account-based
+ * version: it proves who owns that history, but the form has not been filled in yet.
+ */
+export function visitorForToken(token: string | undefined): { id: number; entered: boolean; gender: string } | null {
   if (!token) return null;
-  const row = db.prepare(`SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > datetime('now')`)
-    .get(sha256(token)) as { user_id: number } | undefined;
-  return row ? row.user_id : null;
+  const row = db.prepare(`SELECT u.id, u.age_range, u.gender FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = ? AND s.expires_at > datetime('now') AND u.role = 'user'`)
+    .get(sha256(token)) as { id: number; age_range: string | null; gender: string | null } | undefined;
+  return row ? { id: row.id, entered: row.age_range !== null && row.gender !== null, gender: row.gender ?? '' } : null;
 }
 
-// Small in-memory limiter for login/register attempts per IP.
+export function createStaffSession(userId: number): string {
+  const token = randomToken();
+  db.prepare(`INSERT INTO admin_sessions (token_hash, user_id, expires_at) VALUES (?, ?, datetime('now', ?))`)
+    .run(sha256(token), userId, `+${ADMIN_HOURS} hours`);
+  return token;
+}
+
+export function destroyStaffSession(token: string): void {
+  db.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').run(sha256(token));
+}
+
+export function staffForToken(token: string | undefined): { id: number; role: StaffRole; email: string; displayName: string } | null {
+  if (!token) return null;
+  const row = db.prepare(`SELECT u.id, u.role, u.email, u.display_name FROM admin_sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = ? AND s.expires_at > datetime('now') AND u.role IN ('admin', 'analyst')`)
+    .get(sha256(token)) as { id: number; role: StaffRole; email: string; display_name: string | null } | undefined;
+  return row ? { id: row.id, role: row.role, email: row.email, displayName: row.display_name ?? row.role } : null;
+}
+
+// Small in-memory limiter. Addresses are used only to slow down abuse; they are never stored or reported.
 const attempts = new Map<string, { count: number; resetAt: number }>();
 
-export function tooManyAttempts(key: string, limit = 10, windowMs = 15 * 60 * 1000): boolean {
+function entry(key: string, windowMs: number) {
   const now = Date.now();
-  const entry = attempts.get(key);
-  if (!entry || entry.resetAt < now) {
-    attempts.set(key, { count: 1, resetAt: now + windowMs });
-    return false;
+  let e = attempts.get(key);
+  if (!e || e.resetAt < now) {
+    if (attempts.size > 10_000) for (const [k, v] of attempts) if (v.resetAt < now) attempts.delete(k);
+    e = { count: 0, resetAt: now + windowMs };
+    attempts.set(key, e);
   }
-  entry.count += 1;
-  return entry.count > limit;
+  return e;
 }
+
+export const isLimited = (key: string, limit: number, windowMs = 15 * 60 * 1000) => entry(key, windowMs).count >= limit;
+export const countAttempt = (key: string, windowMs = 15 * 60 * 1000) => { entry(key, windowMs).count += 1; };

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getAssessment } from '../../../shared/assessments.ts';
-import { api, isStaff, thaiDate, useLiveData, type Stats } from '../api.ts';
-import { useAuth } from '../auth.tsx';
+import { api, thaiDate, useLiveData, type Stats } from '../api.ts';
+import { useLocalName } from '../localName.ts';
 import { Icon } from '../components/Icon.tsx';
 import { AssessmentCards } from '../components/AssessmentCards.tsx';
 import { AssessmentIcon, LevelChip } from '../components/ui.tsx';
@@ -23,7 +23,7 @@ function greeting(): string {
 }
 
 export function Dashboard() {
-  const { user } = useAuth();
+  const name = useLocalName();
   const [stats, setStats] = useState<Stats | null>(null);
   const [mood, setMood] = useState<number | null>(null);
   const [savingMood, setSavingMood] = useState(false);
@@ -58,14 +58,9 @@ export function Dashboard() {
         <div className="hero-grid">
           <div className="hero-copy">
             <p className="hero-sub" style={{ color: 'var(--muted)', margin: '0 0 6px' }}>{greeting()}</p>
-            <h1 className="hero-title home-title">คุณ{user?.displayName}<br /><span>วันนี้ใจเป็นอย่างไร?</span></h1>
+            <h1 className="hero-title home-title">{name ? `คุณ${name}` : 'ยินดีต้อนรับ'}<br /><span>วันนี้ใจเป็นอย่างไร?</span></h1>
             <p className="hero-lead">ดูแลใจ…ให้แข็งแรง</p>
             <p className="hero-meta">เช็กใจด้วยแบบประเมิน หรือบันทึกอารมณ์ของวันนี้ได้ด้านล่าง</p>
-            {isStaff(user) && (
-              <Link to="/admin" className="chip" style={{ marginTop: 14, background: 'var(--lav-600)', color: '#fff', textDecoration: 'none', padding: '8px 14px' }}>
-                <Icon name="chart" size={16} />แดชบอร์ดผู้ดูแลระบบ
-              </Link>
-            )}
           </div>
           <div className="hero-art">
             <div className="hero-bubble">ยินดีต้อนรับกลับมา<br />วันนี้ดูแลใจไปด้วยกันนะ <span style={{ color: '#E5566F' }}>♥</span></div>

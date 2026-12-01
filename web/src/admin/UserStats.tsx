@@ -17,27 +17,27 @@ export function UserStats() {
       {d && (
         <>
           <section className="a-kpis">
-            <Kpi icon="users" label="ผู้ใช้งานทั้งหมด (สมัครแล้ว)" value={fmtInt(d.totals.registered)} note="ณ วันสุดท้ายของช่วง" />
-            <Kpi icon="user" label="ผู้ใช้ใหม่" value={fmtInt(d.totals.newInRange)} note="สมัครในช่วงนี้" />
-            <Kpi icon="clock" label="ผู้ใช้งานในช่วงนี้ (ไม่ซ้ำ)" value={fmtInt(d.totals.active)} note="เข้าใช้อย่างน้อย 1 ครั้ง" />
-            <Kpi icon="history" label="ผู้ใช้ที่กลับมาใช้ซ้ำ" value={fmtInt(d.totals.returning)}
+            <Kpi icon="users" label="โปรไฟล์ทั้งหมด" value={fmtInt(d.totals.registered)} note="ณ วันสุดท้ายของช่วง" />
+            <Kpi icon="user" label="โปรไฟล์ใหม่" value={fmtInt(d.totals.newInRange)} note="สร้างในช่วงนี้" />
+            <Kpi icon="clock" label="โปรไฟล์ที่เข้าใช้ในช่วงนี้" value={fmtInt(d.totals.active)} note="เข้าใช้อย่างน้อย 1 ครั้ง" />
+            <Kpi icon="history" label="โปรไฟล์ที่กลับมาใช้ซ้ำ" value={fmtInt(d.totals.returning)}
               note={`อัตรากลับมาใช้ ${d.totals.returnRate === null ? '—' : fmtPct(d.totals.returnRate)} (เข้าใช้ ≥ 2 วันต่างกัน)`} />
             <Kpi icon="calendar" label="ช่วงเวลาที่ใช้งานมากที่สุด" value={d.peakHour === null ? '—' : `${String(d.peakHour).padStart(2, '0')}:00–${String(d.peakHour).padStart(2, '0')}:59`} note="เวลาประเทศไทย" />
           </section>
 
           <ChartCard
-            title={d.granularity === 'day' ? 'ผู้ใช้งานรายวัน' : d.granularity === 'month' ? 'ผู้ใช้งานรายเดือน' : 'ผู้ใช้งานรายปี'}
-            subtitle="จำนวนคนไม่ซ้ำ แยกจากจำนวนครั้ง"
-            table={{ head: ['ช่วงเวลา', 'ผู้เข้าใช้ (คน)', 'การเข้าใช้ (ครั้ง)', 'สมัครใหม่ (คน)'], rows: d.series.map((s) => [periodLabel(s.period), s.visitors, s.visits, s.newUsers]) }}
+            title={d.granularity === 'day' ? 'การใช้งานรายวัน' : d.granularity === 'month' ? 'การใช้งานรายเดือน' : 'การใช้งานรายปี'}
+            subtitle="จำนวนโปรไฟล์ไม่ซ้ำ แยกจากจำนวนครั้ง"
+            table={{ head: ['ช่วงเวลา', 'โปรไฟล์ที่เข้าใช้', 'การเข้าใช้ (ครั้ง)', 'โปรไฟล์ใหม่'], rows: d.series.map((s) => [periodLabel(s.period), s.visitors, s.visits, s.newUsers]) }}
           >
             <LineChart
               labels={d.series.map((s) => periodLabel(s.period))}
               series={[
-                { name: 'ผู้เข้าใช้ (คน)', color: SERIES[0], values: d.series.map((s) => s.visitors) },
+                { name: 'โปรไฟล์ที่เข้าใช้', color: SERIES[0], values: d.series.map((s) => s.visitors) },
                 { name: 'การเข้าใช้ (ครั้ง)', color: SERIES[1], values: d.series.map((s) => s.visits), dashed: true },
-                { name: 'สมัครใหม่ (คน)', color: SERIES[2], values: d.series.map((s) => s.newUsers) }
+                { name: 'โปรไฟล์ใหม่', color: SERIES[2], values: d.series.map((s) => s.newUsers) }
               ]}
-              ariaLabel="กราฟเส้นผู้ใช้งานต่อช่วงเวลา"
+              ariaLabel="กราฟเส้นโปรไฟล์ต่อช่วงเวลา"
             />
           </ChartCard>
 

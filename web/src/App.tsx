@@ -1,9 +1,12 @@
 import { useEffect, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { RequireAuth, RequireStaff, useAuth } from './auth.tsx';
+import { RequireProfile, useAuth } from './auth.tsx';
 import { BottomNav, Loading } from './components/ui.tsx';
 import { Welcome } from './pages/Welcome.tsx';
-import { Login, Register } from './pages/Auth.tsx';
+import { Start } from './pages/Start.tsx';
+import { AdminLogin } from './admin/AdminLogin.tsx';
+import { RequireStaff } from './admin/staff.tsx';
+import { AccessReport } from './admin/AccessReport.tsx';
 import { Dashboard } from './pages/Dashboard.tsx';
 import { AssessmentList } from './pages/AssessmentList.tsx';
 import { AssessmentDetail } from './pages/AssessmentDetail.tsx';
@@ -22,17 +25,29 @@ import { AssessmentConfig, Roles, Settings } from './admin/Manage.tsx';
 
 function WithNav({ children }: { children: ReactNode }) {
   return (
-    <RequireAuth>
+    <RequireProfile>
       {children}
       <BottomNav />
-    </RequireAuth>
+    </RequireProfile>
+  );
+}
+
+/** Pages anyone may browse; the menu appears once the form has been completed. */
+function Open({ children }: { children: ReactNode }) {
+  const { profile, loading } = useAuth();
+  if (loading) return <Loading />;
+  return (
+    <>
+      {children}
+      {profile && <BottomNav />}
+    </>
   );
 }
 
 function PublicOnly({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+  const { profile, loading } = useAuth();
   if (loading) return <Loading />;
-  if (user) return <Navigate to="/home" replace />;
+  if (profile) return <Navigate to="/home" replace />;
   return <>{children}</>;
 }
 
@@ -48,18 +63,22 @@ export function App() {
     <div className="app">
       <Routes>
         <Route path="/" element={<PublicOnly><Welcome /></PublicOnly>} />
-        <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
-        <Route path="/register" element={<PublicOnly><Register /></PublicOnly>} />
+        <Route path="/start" element={<Start />} />
+        {/* Links to the former account pages. */}
+        <Route path="/login" element={<Navigate to="/start" replace />} />
+        <Route path="/register" element={<Navigate to="/start" replace />} />
         <Route path="/home" element={<WithNav><Dashboard /></WithNav>} />
-        <Route path="/assessments" element={<WithNav><AssessmentList /></WithNav>} />
-        <Route path="/assessments/:id" element={<RequireAuth><AssessmentDetail /></RequireAuth>} />
-        <Route path="/assessments/:id/take" element={<RequireAuth><Questionnaire /></RequireAuth>} />
-        <Route path="/results/:id" element={<RequireAuth><ResultPage /></RequireAuth>} />
+        <Route path="/assessments" element={<Open><AssessmentList /></Open>} />
+        <Route path="/assessments/:id" element={<AssessmentDetail />} />
+        <Route path="/assessments/:id/take" element={<RequireProfile><Questionnaire /></RequireProfile>} />
+        <Route path="/results/:id" element={<RequireProfile><ResultPage /></RequireProfile>} />
         <Route path="/history" element={<WithNav><History /></WithNav>} />
         <Route path="/care" element={<WithNav><SelfCare /></WithNav>} />
         <Route path="/profile" element={<WithNav><Profile /></WithNav>} />
+        <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/admin" element={<RequireStaff><AdminLayout /></RequireStaff>}>
-          <Route index element={<Overview />} />
+          <Route index element={<AccessReport />} />
+          <Route path="overview" element={<Overview />} />
           <Route path="users" element={<UserStats />} />
           <Route path="assessments" element={<AssessmentStats />} />
           <Route path="risk" element={<RiskAnalytics />} />

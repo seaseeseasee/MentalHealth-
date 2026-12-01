@@ -1,60 +1,73 @@
+// The visitor session: whether the "start using" form has been completed. Staff sign-in is in admin/staff.tsx.
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { api, ApiError, isStaff, useLiveData, type User } from './api.ts';
+import { api, useLiveData, type Profile } from './api.ts';
 import { Loading } from './components/ui.tsx';
+import { saveName } from './localName.ts';
 import { clearAllDrafts } from './pages/Questionnaire.tsx';
 
-interface AuthState {
-  user: User | null;
+interface VisitorState {
+  profile: Profile | null;
   loading: boolean;
-  setUser: (user: User | null) => void;
-  logout: () => Promise<void>;
+  setProfile: (profile: Profile | null) => void;
+  /** Ends the session on this browser and forgets the name and unfinished answers. */
+  endSession: () => Promise<void>;
+  /** Deletes everything stored about this profile, on the server and in this browser. */
+  deleteData: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthState | null>(null);
+const VisitorContext = createContext<VisitorState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [checked, setChecked] = useState(false);
+  const { pathname } = useLocation();
+  const inAdmin = pathname === '/admin' || pathname.startsWith('/admin/');
 
-  // Re-check the session when the tab regains focus, so a login/logout or profile
-  // change made in another tab shows up without a manual refresh.
+  // On load, on every page change and when the tab regains focus. The server counts the visit from this
+  // call, so staff pages do not make it.
   useLiveData(() => {
-    api.me()
-      .then(({ user }) => setUser(user))
-      .catch((e) => { if (e instanceof ApiError && e.status === 401) setUser(null); })
-      .finally(() => setLoading(false));
-  });
+    if (inAdmin) return;
+    api.session()
+      .then(({ profile }) => setProfile(profile))
+      .catch(() => undefined)
+      .finally(() => setChecked(true));
+  }, [pathname]);
 
-  const logout = useCallback(async () => {
-    await api.logout().catch(() => undefined);
+  const forget = useCallback(() => {
     clearAllDrafts();
-    setUser(null);
+    saveName('');
+    setProfile(null);
   }, []);
 
-  return <AuthContext.Provider value={{ user, loading, setUser, logout }}>{children}</AuthContext.Provider>;
+  const endSession = useCallback(async () => {
+    await api.endSession();
+    forget();
+  }, [forget]);
+
+  const deleteData = useCallback(async () => {
+    await api.deleteData();
+    forget();
+  }, [forget]);
+
+  return (
+    <VisitorContext.Provider value={{ profile, loading: !checked, setProfile, endSession, deleteData }}>
+      {children}
+    </VisitorContext.Provider>
+  );
 }
 
-export function useAuth(): AuthState {
-  const ctx = useContext(AuthContext);
+export function useAuth(): VisitorState {
+  const ctx = useContext(VisitorContext);
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
 }
 
-export function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+/** Pages that need the form first. The API enforces the same rule. */
+export function RequireProfile({ children }: { children: ReactNode }) {
+  const { profile, loading } = useAuth();
   const location = useLocation();
   if (loading) return <Loading />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
-  return <>{children}</>;
-}
-
-/** Admin and analyst accounts only. Everyone else is sent to their home page. The API enforces the same rule. */
-export function RequireStaff({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
-  const location = useLocation();
-  if (loading) return <Loading />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
-  if (!isStaff(user)) return <Navigate to="/home" replace />;
+  if (!profile) return <Navigate to="/start" replace state={{ from: location.pathname }} />;
   return <>{children}</>;
 }

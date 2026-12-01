@@ -27,7 +27,7 @@ export function Welcome() {
             <a href="#assessments">แบบประเมิน</a>
             <a href="#before">ก่อนเริ่มประเมิน</a>
           </nav>
-          <Link to="/login" className="btn btn-primary landing-login">เข้าสู่ระบบ</Link>
+          <Link to="/start" className="btn btn-primary landing-login">เริ่มใช้งาน</Link>
         </div>
       </header>
 
@@ -57,8 +57,8 @@ export function Welcome() {
             </div>
 
             <div className="hero-cta">
-              <Link to="/register" className="btn btn-primary btn-lg">เริ่มทำแบบประเมิน <Icon name="arrow" size={20} strokeWidth={2.4} /></Link>
-              <span className="small">มีบัญชีแล้ว? <Link to="/login" style={{ fontWeight: 600 }}>เข้าสู่ระบบ</Link></span>
+              <Link to="/start" state={{ from: '/assessments' }} className="btn btn-primary btn-lg">เริ่มทำแบบประเมิน <Icon name="arrow" size={20} strokeWidth={2.4} /></Link>
+              <span className="small"><Link to="/assessments" style={{ fontWeight: 600 }}>ดูแบบประเมินทั้งหมดก่อน</Link></span>
             </div>
           </section>
         </div>

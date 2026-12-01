@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { bandsFor, getAssessment } from '../../../shared/assessments.ts';
 import { api, thaiDate, type Result } from '../api.ts';
-import { useAuth } from '../auth.tsx';
+import { useLocalName } from '../localName.ts';
 import { Icon } from '../components/Icon.tsx';
 import {
   AssessmentIcon, BackButton, CrisisNotice, Disclaimer, HelpLineCard, LEVEL_COLORS, LEVEL_FILLS, Loading
@@ -17,7 +17,7 @@ const CHIP: Record<string, { bg: string; fg: string }> = {
 
 export function ResultPage() {
   const { id = '' } = useParams();
-  const { user } = useAuth();
+  const name = useLocalName();
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState('');
 
@@ -41,7 +41,7 @@ export function ResultPage() {
     <main className="screen no-nav" style={{ paddingTop: 16, gap: 14, maxWidth: 680 }}>
       <div className="print-only" style={{ borderBottom: '3px solid var(--lav-600)', paddingBottom: 10, marginBottom: 6 }}>
         <div style={{ fontFamily: 'var(--font-head)', fontSize: 20, color: 'var(--heading)' }}>MindEase · รายงานผลการประเมินสุขภาพจิต</div>
-        <div className="small muted">ชื่อที่ใช้แสดง: {user?.displayName} · วันที่ประเมิน: {thaiDate(result.createdAt)} · วันที่พิมพ์: {thaiDate(new Date().toISOString())}</div>
+        <div className="small muted">{name && <>ชื่อที่ใช้เรียก: {name} · </>}วันที่ประเมิน: {thaiDate(result.createdAt)} · วันที่พิมพ์: {thaiDate(new Date().toISOString())}</div>
       </div>
 
       <header className="row no-print">

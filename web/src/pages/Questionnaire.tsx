@@ -38,9 +38,12 @@ function saveDraft(userId: number | undefined, id: string, draft: Draft | null) 
   }
 }
 
-export function clearAllDrafts() {
+/** Removes unfinished answers from this browser, optionally keeping those of one profile. */
+export function clearAllDrafts(keepUserId?: number) {
   try {
-    Object.keys(localStorage).filter((k) => k.startsWith(DRAFT_PREFIX)).forEach((k) => localStorage.removeItem(k));
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith(DRAFT_PREFIX) && !(keepUserId !== undefined && k.startsWith(`${DRAFT_PREFIX}${keepUserId}:`)))
+      .forEach((k) => localStorage.removeItem(k));
   } catch {
     // ignore
   }
@@ -53,7 +56,7 @@ const SEX_OPTIONS: { label: string; value: Sex }[] = [
 
 export function Questionnaire() {
   const { id = '' } = useParams();
-  const { user } = useAuth();
+  const { profile: user } = useAuth();
   const navigate = useNavigate();
   const a = getAssessment(id);
 

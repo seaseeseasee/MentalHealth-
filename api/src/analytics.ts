@@ -143,8 +143,8 @@ export function overview(r: Range) {
     range: { from: r.from, to: r.to },
     trackingStartedAt: trackingStartedAt(),
     users: {
-      total: count(`SELECT COUNT(*) AS n FROM users WHERE created_at < ?`, r.toUtc),
-      newInRange: count(`SELECT COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
+      total: count(`SELECT COUNT(*) AS n FROM users WHERE role = 'user' AND created_at < ?`, r.toUtc),
+      newInRange: count(`SELECT COUNT(*) AS n FROM users WHERE role = 'user' AND created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
       activeInRange: count(`SELECT COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
       assessorsInRange: count(`SELECT COUNT(DISTINCT user_id) AS n FROM results WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc)
     },
@@ -183,7 +183,7 @@ export function userStats(r: Range, g: Granularity) {
   const visits = keyed(`SELECT ${p} AS k, COUNT(*) AS n FROM usage_events WHERE created_at >= ? AND created_at < ? GROUP BY k`);
   const visitors = keyed(`SELECT ${p} AS k, COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ? GROUP BY k`);
   const assessors = keyed(`SELECT ${p} AS k, COUNT(DISTINCT user_id) AS n FROM results WHERE created_at >= ? AND created_at < ? GROUP BY k`);
-  const newUsers = keyed(`SELECT ${p} AS k, COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ? GROUP BY k`);
+  const newUsers = keyed(`SELECT ${p} AS k, COUNT(*) AS n FROM users WHERE role = 'user' AND created_at >= ? AND created_at < ? GROUP BY k`);
 
   const series = periodsBetween(r, g).map((k) => ({
     period: k,
@@ -210,7 +210,7 @@ export function userStats(r: Range, g: Granularity) {
   const returning = count(`SELECT COUNT(*) AS n FROM (
       SELECT user_id FROM usage_events WHERE created_at >= ? AND created_at < ?
       GROUP BY user_id HAVING COUNT(DISTINCT strftime('%Y-%m-%d', created_at, '${TZ}')) >= 2)`, r.fromUtc, r.toUtc);
-  const newInRange = count(`SELECT COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc);
+  const newInRange = count(`SELECT COUNT(*) AS n FROM users WHERE role = 'user' AND created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc);
 
   const peakHour = hours.some((n) => n > 0) ? hours.indexOf(Math.max(...hours)) : null;
 
@@ -219,7 +219,7 @@ export function userStats(r: Range, g: Granularity) {
     granularity: g,
     trackingStartedAt: trackingStartedAt(),
     totals: {
-      registered: count(`SELECT COUNT(*) AS n FROM users WHERE created_at < ?`, r.toUtc),
+      registered: count(`SELECT COUNT(*) AS n FROM users WHERE role = 'user' AND created_at < ?`, r.toUtc),
       newInRange,
       active,
       returning,
@@ -383,16 +383,17 @@ export function riskStats(r: Range, g: Granularity, assessmentId?: string) {
 export function activity() {
   const min = minGroupSize();
   const since = (h: number) => sqlDate(new Date(Date.now() - h * 3600_000));
-  const events = db.prepare(`SELECT a.action, a.detail, a.created_at, u.display_name AS admin
-      FROM admin_audit a LEFT JOIN users u ON u.id = a.admin_id ORDER BY a.created_at DESC, a.id DESC LIMIT 10`).all() as
-    { action: string; detail: string | null; created_at: string; admin: string | null }[];
+  // No names or addresses: role changes keep their detail in the audit table only.
+  const events = db.prepare(`SELECT action, CASE WHEN action IN ('set_role', 'set_role_cli', 'create_staff_cli') THEN NULL ELSE detail END AS detail,
+      created_at FROM admin_audit ORDER BY created_at DESC, id DESC LIMIT 10`).all() as
+    { action: string; detail: string | null; created_at: string }[];
   return {
     completed24h: count(`SELECT COUNT(*) AS n FROM results WHERE created_at >= ?`, since(24)),
     started24h: count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE started_at >= ?`, since(24)),
-    newUsers24h: count(`SELECT COUNT(*) AS n FROM users WHERE created_at >= ?`, since(24)),
+    newUsers24h: count(`SELECT COUNT(*) AS n FROM users WHERE role = 'user' AND created_at >= ?`, since(24)),
     visits24h: count(`SELECT COUNT(*) AS n FROM usage_events WHERE created_at >= ?`, since(24)),
     crisis7d: suppress(count(`SELECT COUNT(*) AS n FROM results WHERE crisis = 1 AND created_at >= ?`, since(24 * 7)), min),
-    adminEvents: events.map((e) => ({ action: e.action, detail: e.detail, admin: e.admin, at: e.created_at.replace(' ', 'T') + 'Z' }))
+    adminEvents: events.map((e) => ({ action: e.action, detail: e.detail, at: e.created_at.replace(' ', 'T') + 'Z' }))
   };
 }
 

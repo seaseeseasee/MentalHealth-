@@ -12,6 +12,7 @@ const ACTION_TH: Record<string, string> = {
   disable_assessment: 'ปิดใช้แบบประเมิน',
   set_role: 'เปลี่ยนสิทธิ์ผู้ใช้',
   set_role_cli: 'เปลี่ยนสิทธิ์ (คำสั่งระบบ)',
+  create_staff_cli: 'สร้างบัญชีเจ้าหน้าที่ (คำสั่งระบบ)',
   set_min_group_size: 'ตั้งค่าขนาดกลุ่มขั้นต่ำ'
 };
 
@@ -34,10 +35,10 @@ export function Overview() {
 
       {ov && (
         <section className="a-kpis" aria-label="ตัวชี้วัดหลัก">
-          <Kpi icon="users" label="ผู้ใช้งานทั้งหมด" value={fmtInt(ov.users.total)} note={`สมัครใหม่ในช่วงนี้ ${fmtInt(ov.users.newInRange)} คน`} />
-          <Kpi icon="user" label="ผู้ใช้งาน (ไม่ซ้ำ) ในช่วงนี้" value={fmtInt(ov.users.activeInRange)} note={`ทำแบบประเมิน ${fmtInt(ov.users.assessorsInRange)} คน`} />
+          <Kpi icon="users" label="โปรไฟล์ทั้งหมด" value={fmtInt(ov.users.total)} note={`โปรไฟล์ใหม่ในช่วงนี้ ${fmtInt(ov.users.newInRange)}`} />
+          <Kpi icon="user" label="โปรไฟล์ที่เข้าใช้ในช่วงนี้" value={fmtInt(ov.users.activeInRange)} note={`ทำแบบประเมิน ${fmtInt(ov.users.assessorsInRange)} โปรไฟล์`} />
           <Kpi icon="logout" label="การเข้าใช้งานในช่วงนี้" value={fmtInt(ov.visits.inRange)} note="นับครั้ง (ห่างกันอย่างน้อย 30 นาที)" />
-          <Kpi icon="clock" label="เข้าใช้งานวันนี้" value={fmtInt(ov.visits.today)} note={`${fmtInt(ov.visits.visitorsToday)} คน · เดือนนี้ ${fmtInt(ov.visits.thisMonth)} ครั้ง / ${fmtInt(ov.visits.visitorsThisMonth)} คน`} />
+          <Kpi icon="clock" label="เข้าใช้งานวันนี้" value={fmtInt(ov.visits.today)} note={`${fmtInt(ov.visits.visitorsToday)} โปรไฟล์ · เดือนนี้ ${fmtInt(ov.visits.thisMonth)} ครั้ง / ${fmtInt(ov.visits.visitorsThisMonth)} โปรไฟล์`} />
           <Kpi icon="tests" label="เริ่มทำแบบประเมิน" value={fmtInt(ov.assessments.started)} note="ในช่วงนี้" tone="#5C9BF0" />
           <Kpi icon="check" label="ทำแบบประเมินสำเร็จ" value={fmtInt(ov.assessments.completed)} note="ในช่วงนี้" tone="#2E9E62" />
           <Kpi icon="pause" label="ยังทำไม่เสร็จ" value={fmtInt(ov.assessments.incomplete + ov.assessments.inProgress)}
@@ -49,18 +50,18 @@ export function Overview() {
 
       <div className="a-grid2">
         <ChartCard
-          title={u.data?.granularity === 'month' ? 'ผู้ใช้งานรายเดือน' : u.data?.granularity === 'year' ? 'ผู้ใช้งานรายปี' : 'ผู้ใช้งานรายวัน'}
-          subtitle="คนไม่ซ้ำต่อช่วงเวลา"
-          table={u.data ? { head: ['ช่วงเวลา', 'ผู้เข้าใช้ (คน)', 'ผู้ทำแบบประเมิน (คน)', 'การเข้าใช้ (ครั้ง)'], rows: u.data.series.map((s) => [periodLabel(s.period), s.visitors, s.assessors, s.visits]) } : undefined}
+          title={u.data?.granularity === 'month' ? 'การใช้งานรายเดือน' : u.data?.granularity === 'year' ? 'การใช้งานรายปี' : 'การใช้งานรายวัน'}
+          subtitle="โปรไฟล์ไม่ซ้ำต่อช่วงเวลา"
+          table={u.data ? { head: ['ช่วงเวลา', 'โปรไฟล์ที่เข้าใช้', 'โปรไฟล์ที่ทำแบบประเมิน', 'การเข้าใช้ (ครั้ง)'], rows: u.data.series.map((s) => [periodLabel(s.period), s.visitors, s.assessors, s.visits]) } : undefined}
         >
           {u.data && (
             <LineChart
               labels={u.data.series.map((s) => periodLabel(s.period))}
               series={[
-                { name: 'ผู้เข้าใช้ (คน)', color: SERIES[0], values: u.data.series.map((s) => s.visitors) },
-                { name: 'ผู้ทำแบบประเมิน (คน)', color: SERIES[1], values: u.data.series.map((s) => s.assessors) }
+                { name: 'โปรไฟล์ที่เข้าใช้', color: SERIES[0], values: u.data.series.map((s) => s.visitors) },
+                { name: 'โปรไฟล์ที่ทำแบบประเมิน', color: SERIES[1], values: u.data.series.map((s) => s.assessors) }
               ]}
-              ariaLabel="กราฟเส้นจำนวนผู้ใช้งานต่อช่วงเวลา"
+              ariaLabel="กราฟเส้นจำนวนโปรไฟล์ต่อช่วงเวลา"
             />
           )}
         </ChartCard>
@@ -112,7 +113,7 @@ export function Overview() {
           <>
             <ul className="a-activity">
               <li><Icon name="check" size={18} /><span>ทำแบบประเมินสำเร็จ <b>{fmtInt(act.data.completed24h)}</b> ครั้ง · เริ่มทำ <b>{fmtInt(act.data.started24h)}</b> ครั้ง ใน 24 ชม.</span></li>
-              <li><Icon name="users" size={18} /><span>สมัครสมาชิกใหม่ <b>{fmtInt(act.data.newUsers24h)}</b> คน · เข้าใช้งาน <b>{fmtInt(act.data.visits24h)}</b> ครั้ง ใน 24 ชม.</span></li>
+              <li><Icon name="users" size={18} /><span>โปรไฟล์ใหม่ <b>{fmtInt(act.data.newUsers24h)}</b> · เข้าใช้งาน <b>{fmtInt(act.data.visits24h)}</b> ครั้ง ใน 24 ชม.</span></li>
               <li className="warn"><Icon name="shield" size={18} /><span>PHQ-9 ข้อ 9 (ความคิดทำร้ายตนเอง) ตอบมากกว่า 0 ใน 7 วัน: <b>{act.data.crisis7d === null ? 'น้อยกว่า 5' : fmtInt(act.data.crisis7d)}</b> ครั้ง · ระบบแสดงสายด่วน 1323 ให้ผู้ใช้ทันที</span></li>
             </ul>
             <h3 className="a-h3">เหตุการณ์ของผู้ดูแลระบบ</h3>
@@ -122,7 +123,6 @@ export function Overview() {
                   <li key={i}>
                     <span className="a-muted">{new Date(e.at).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}</span>
                     <span>{ACTION_TH[e.action] ?? e.action}{e.detail ? ` · ${e.detail}` : ''}</span>
-                    <span className="a-muted">{e.admin ?? 'ระบบ'}</span>
                   </li>
                 ))}
               </ul>

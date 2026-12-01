@@ -9,8 +9,9 @@ services:
       NODE_ENV: production
       DB_PATH: /data/mindease.db
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      # Comma-separated e-mails promoted to admin on start/registration (never demotes)
-      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      # Dashboard administrator, created or updated on start. Password: at least 12 characters.
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     volumes:
       - mindease-data:/data
     restart: unless-stopped
