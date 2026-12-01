@@ -29,7 +29,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useLiveData(() => {
     if (inAdmin) return;
     api.session()
-      .then(({ user }) => setProfile(user))
+      .then(({ user }) => {
+        if (!user) clearAllDrafts();
+        setProfile(user);
+      })
       .catch(() => undefined)
       .finally(() => setChecked(true));
   }, [pathname]);

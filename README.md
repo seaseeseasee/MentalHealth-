@@ -32,6 +32,24 @@ docker compose up -d --build
 
 ข้อมูลเก็บใน SQLite บน volume `mindease_mindease-data` (`docker compose down -v` จะลบข้อมูลทั้งหมด)
 
+## สำรองข้อมูล
+
+```powershell
+powershell -File scripts\backup.ps1 -Destination D:\mindease-backup
+```
+
+รันได้ขณะเว็บทำงาน ไฟล์มีข้อมูลสุขภาพ ให้เก็บบนดิสก์ที่เข้ารหัสและจำกัดสิทธิ์ ตั้งให้ทำทุกวันด้วย Task Scheduler (สคริปต์ไม่ลบไฟล์เก่าให้):
+
+```powershell
+schtasks /Create /SC DAILY /ST 02:00 /TN "MindEase backup" /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\path\to\MentalHealth\scripts\backup.ps1 -Destination D:\mindease-backup"
+```
+
+ลองกู้คืนกับสำเนาเป็นระยะ: `DB_PATH=<สำเนา> node api/src/migrate.ts status`
+
+## ก่อนเปิดให้เครื่องอื่นเข้าใช้
+
+ค่าเริ่มต้นรับเฉพาะเครื่องนี้ (`127.0.0.1`) **อย่าตั้ง `MINDEASE_BIND=0.0.0.0` จนกว่าจะมี HTTPS** และตั้ง `COOKIE_SECURE=true` แล้ว
+
 ## อัปเกรดจากเวอร์ชันที่ใช้บัญชี
 
 migration ย้อนกลับด้วยการกู้ไฟล์สำรอง ลองกับสำเนาก่อน และขออนุมัติก่อนรันบน production
