@@ -72,18 +72,26 @@ function csv(title: string, r: Range, header: string[], rows: unknown[][]): stri
 export const adminRouter = express.Router();
 
 // ---- Staff sign-in (the only routes that do not need a staff session) ----
+const MAX_FAILED_SIGN_INS = 10;
+/** Time and outcome only: never the password that was typed, and no address (nginx's access log has that). */
+const logSignIn = (what: string) => console.log(`${new Date().toISOString()} staff sign-in ${what}`);
+
 const cookieOptions = () => ({
   httpOnly: true, sameSite: 'strict' as const, secure: process.env.COOKIE_SECURE === 'true', path: '/api/admin'
 });
 
 adminRouter.post('/login', (req, res) => {
   const key = `admin:${req.ip}`;
-  if (isLimited(key, 10)) return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
+  if (isLimited(key, MAX_FAILED_SIGN_INS)) return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
   const role = staffRoleFor(req.body?.password);
   if (!role) {
     countAttempt(key);
+    logSignIn('failed');
+    // Written once, when the lock starts; blocked requests are not logged, so they cannot flood the log.
+    if (isLimited(key, MAX_FAILED_SIGN_INS)) logSignIn('locked for 15 minutes after repeated failures');
     return res.status(401).json({ error: 'รหัสผ่านไม่ถูกต้อง' });
   }
+  logSignIn(`ok role=${role}`);
   res.cookie(ADMIN_COOKIE, createStaffSession(role), { ...cookieOptions(), maxAge: ADMIN_HOURS * 3600_000 });
   res.json({ staff: { role } });
 });

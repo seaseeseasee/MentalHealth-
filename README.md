@@ -32,6 +32,18 @@ docker compose up -d --build
 
 ข้อมูลเก็บใน SQLite บน volume `mindease_mindease-data` (`docker compose down -v` จะลบข้อมูลทั้งหมด)
 
+## อัปเดตเพื่อความปลอดภัย
+
+ทำเป็นระยะ (เช่น เดือนละครั้ง) เพื่อดึง base image และแพ็กเกจที่แก้ช่องโหว่แล้ว:
+
+```bash
+docker compose build --pull --no-cache
+docker compose up -d
+```
+
+เวอร์ชัน nginx ระบุตายตัวใน `web/Dockerfile` ให้ตรวจ https://nginx.org/en/security_advisories.html แล้วปรับเลขเอง
+ดูการเข้าสู่ระบบเจ้าหน้าที่: `docker compose logs api | grep "staff sign-in"`
+
 ## สำรองข้อมูล
 
 ```powershell

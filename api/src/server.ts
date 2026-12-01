@@ -129,6 +129,7 @@ function browserKey(req: express.Request, res: express.Response): string {
 const NEW_VISITS_PER_ADDRESS = 300;
 const RESULTS_PER_USER = 30;
 const ATTEMPTS_PER_USER = 60;
+const REREGISTRATIONS_PER_USER = 30;
 
 function limitPerUser(name: string, max: number) {
   return (req: any, res: any, next: any) => {
@@ -211,6 +212,9 @@ app.post('/api/auth/register', only('ageRange', 'gender'), validProfile, (req, r
   let userId: number;
   if (existing) {
     userId = existing.id;
+    const limitKey = `restart:${userId}`;
+    if (isLimited(limitKey, REREGISTRATIONS_PER_USER)) return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
+    countAttempt(limitKey);
     setDemographics(userId, ageRange, gender);
   } else {
     const limitKey = `start:${req.ip}`;
@@ -221,7 +225,8 @@ app.post('/api/auth/register', only('ageRange', 'gender'), validProfile, (req, r
     setSessionCookie(res, createSession(userId));
   }
   countVisit(req, res, true);
-  recordVisit(userId, req.get('user-agent'), 'login');
+  // Sending the form again is not another sign-in: it is counted like a page view (once per 30 minutes).
+  recordVisit(userId, req.get('user-agent'), existing?.registered ? 'visit' : 'login');
   res.status(existing?.registered ? 200 : 201).json({ user: publicUser(getUser(userId)!) });
 });
 
@@ -242,7 +247,7 @@ app.put('/api/profile', requireProfile, only('ageRange', 'gender'), validProfile
 app.put('/api/preferences', requireProfile, only('avatar', 'notifyMood'), (req: any, res) => {
   const { avatar, notifyMood } = req.body;
   if (avatar !== undefined && (avatar === null || typeof avatar !== 'object' || Array.isArray(avatar)
-      || Object.keys(avatar).some((k) => !(k in DEFAULT_AVATAR)))) {
+      || Object.keys(avatar).some((k) => !Object.hasOwn(DEFAULT_AVATAR, k)))) {
     return res.status(400).json({ error: 'ข้อมูลไม่ถูกต้อง' });
   }
   const user = getUser(req.userId)!;

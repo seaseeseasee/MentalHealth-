@@ -46,6 +46,8 @@ export function parseRange(q: Record<string, unknown>): Range | string {
   if (!DATE_RE.test(from) || !DATE_RE.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) {
     return 'รูปแบบวันที่ไม่ถูกต้อง (YYYY-MM-DD)';
   }
+  // Past year 9999 date strings turn into "+010000…", which sorts before every real date and never ends a loop.
+  if (from < '2000-01-01' || to > '2100-12-31') return 'วันที่ต้องอยู่ระหว่างปี 2000 ถึง 2100';
   if (from > to) return 'วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด';
   if (Date.parse(to) - Date.parse(from) > 5 * 366 * 86400_000) return 'ช่วงเวลาต้องไม่เกิน 5 ปี';
   return { from, to, fromUtc: thaiDayStartUtc(from), toUtc: thaiDayStartUtc(addDays(to, 1)) };
