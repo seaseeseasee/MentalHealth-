@@ -290,8 +290,24 @@ app.get('/api/stats', requireUser, (req: any, res) => {
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'ไม่พบ' }));
 
+/**
+ * Logs an error without anything a request carried. body-parser attaches the raw request body to its errors
+ * (err.body), and JSON parse errors quote part of the input in err.message, so for client errors and any
+ * SyntaxError only the status and type are written. Answers and scores must never reach the application log.
+ */
+function logErrorSafely(err: any) {
+  const status = Number(err?.status ?? err?.statusCode ?? 500);
+  const info = { status, type: err?.type, name: err?.name, code: err?.code };
+  if (status < 500 || err instanceof SyntaxError) {
+    console.error('request error', info);
+    return;
+  }
+  const frames = typeof err?.stack === 'string' ? err.stack.split('\n').slice(1).join('\n') : '';
+  console.error('server error', { ...info, message: err?.message }, frames);
+}
+
 app.use((err: any, _req: any, res: any, _next: any) => {
-  console.error(err);
+  logErrorSafely(err);
   res.status(err?.status ?? 500).json({ error: 'เกิดข้อผิดพลาด กรุณาลองใหม่' });
 });
 

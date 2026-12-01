@@ -49,9 +49,10 @@ before(async () => {
   throw new Error('server did not start');
 });
 
-after(() => {
-  server.kill();
-  rmSync(dir, { recursive: true, force: true });
+after(async () => {
+  // Wait for the server to exit: on Windows the database file stays locked until it does.
+  await new Promise((r) => { server.once('exit', r); server.kill(); });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 const PHQ_SEVERE = [3, 3, 3, 3, 3, 3, 3, 3, 0]; // 24 → ระดับรุนแรง, no crisis item
