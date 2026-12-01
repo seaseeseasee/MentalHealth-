@@ -10,7 +10,6 @@ import { DashboardHome } from './admin/analytics/DashboardHome.tsx';
 import { UserAnalytics } from './admin/analytics/UserAnalytics.tsx';
 import { AssessmentAnalytics } from './admin/analytics/AssessmentAnalytics.tsx';
 import { VisitorAnalytics } from './admin/analytics/VisitorAnalytics.tsx';
-import { useLocalName } from './localName.ts';
 import { Dashboard } from './pages/Dashboard.tsx';
 import { AssessmentList } from './pages/AssessmentList.tsx';
 import { AssessmentDetail } from './pages/AssessmentDetail.tsx';
@@ -55,12 +54,6 @@ function PublicOnly({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** First visit (no name saved in this browser and no session): go straight to the start steps. */
-function Entry() {
-  const name = useLocalName();
-  return name ? <Welcome /> : <Navigate to="/start" replace />;
-}
-
 export function App() {
   const { pathname } = useLocation();
   // Block body on purpose: newer browsers return a Promise from scrollTo, which
@@ -72,7 +65,8 @@ export function App() {
   return (
     <div className="app">
       <Routes>
-        <Route path="/" element={<PublicOnly><Entry /></PublicOnly>} />
+        {/* Opening the site shows the welcome page first; the start steps follow from its buttons. */}
+        <Route path="/" element={<PublicOnly><Navigate to="/welcome" replace /></PublicOnly>} />
         <Route path="/welcome" element={<PublicOnly><Welcome /></PublicOnly>} />
         <Route path="/start" element={<Start />} />
         {/* Links to the former account pages. */}
