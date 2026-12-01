@@ -9,7 +9,7 @@ import { getAssessment, validateAnswers, scoreAssessment, ASSESSMENTS } from '..
 import { isAgeRange, isGender } from '../../shared/profile.ts';
 import { adminRouter } from './admin.ts';
 import { isAssessmentEnabled, recordVisit } from './analytics.ts';
-import { purgeAnalytics, touchVisit, VISIT_IDLE_MINUTES } from './dashboard.ts';
+import { isOpenVisit, purgeAnalytics, touchVisit, VISIT_IDLE_MINUTES } from './dashboard.ts';
 import { randomToken, sha256 } from './password.ts';
 
 const app = express();
@@ -124,10 +124,32 @@ function browserKey(req: express.Request, res: express.Response): string {
   return sha256(value);
 }
 
-function countVisit(req: express.Request, res: express.Response, registered: boolean) {
+// Limits on anonymous writes, per 15 minutes. Only the creation of a new visit counts, so browsing is never
+// throttled; behind some Docker setups every visitor shares one address.
+const NEW_VISITS_PER_ADDRESS = 300;
+const RESULTS_PER_USER = 30;
+const ATTEMPTS_PER_USER = 60;
+
+function limitPerUser(name: string, max: number) {
+  return (req: any, res: any, next: any) => {
+    const key = `${name}:${req.userId}`;
+    if (isLimited(key, max)) return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
+    countAttempt(key);
+    next();
+  };
+}
+
+/** Records the page view. Returns false when a new visit was refused because of the cap. */
+function countVisit(req: express.Request, res: express.Response, registered: boolean): boolean {
+  if (!isOpenVisit(req.cookies?.[VISIT_COOKIE])) {
+    const key = `visit:${req.ip}`;
+    if (isLimited(key, NEW_VISITS_PER_ADDRESS)) return false;
+    countAttempt(key);
+  }
   const visitorKey = browserKey(req, res);
   const token = touchVisit({ token: req.cookies?.[VISIT_COOKIE], visitorKey, registered });
   setCookie(res, VISIT_COOKIE, token, VISIT_IDLE_MINUTES * 60_000);
+  return true;
 }
 
 /** Server-side gate: a valid session of a registered user. Nothing the client sends identifies the user. */
@@ -164,7 +186,9 @@ app.get('/api/health', (_req, res) => res.json({ ok: true }));
 // ---- Visits (registered or not) ----
 /** Called by the web app on load and on every page change. A refresh stays inside the same visit. */
 app.post('/api/visits', only(), (req, res) => {
-  countVisit(req, res, visitorForToken(req.cookies?.[SESSION_COOKIE])?.registered === true);
+  if (!countVisit(req, res, visitorForToken(req.cookies?.[SESSION_COOKIE])?.registered === true)) {
+    return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
+  }
   res.json({ ok: true });
 });
 
@@ -244,7 +268,7 @@ app.delete('/api/me', requireProfile, (req: any, res) => {
 });
 
 // ---- Results ----
-app.post('/api/results', requireProfile, only('assessmentId', 'answers', 'sex', 'attemptId'), (req: any, res) => {
+app.post('/api/results', requireProfile, limitPerUser('result', RESULTS_PER_USER), only('assessmentId', 'answers', 'sex', 'attemptId'), (req: any, res) => {
   const { assessmentId, answers, sex } = req.body ?? {};
   const assessment = typeof assessmentId === 'string' ? getAssessment(assessmentId) : undefined;
   if (!assessment) return res.status(404).json({ error: 'ไม่พบแบบประเมิน' });
@@ -294,7 +318,7 @@ app.delete('/api/results/:id', requireProfile, (req: any, res) => {
 });
 
 // ---- Attempts (start of a questionnaire; no answers are sent) ----
-app.post('/api/attempts', requireProfile, only('assessmentId'), (req: any, res) => {
+app.post('/api/attempts', requireProfile, limitPerUser('attempt', ATTEMPTS_PER_USER), only('assessmentId'), (req: any, res) => {
   const a = typeof req.body?.assessmentId === 'string' ? getAssessment(req.body.assessmentId) : undefined;
   if (!a) return res.status(404).json({ error: 'ไม่พบแบบประเมิน' });
   if (!isAssessmentEnabled(a.id)) return res.status(403).json({ error: 'แบบประเมินนี้ปิดให้บริการชั่วคราว' });

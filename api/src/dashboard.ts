@@ -59,6 +59,13 @@ const small = (n: number, min: number) => (min > 0 && n > 0 && n < min ? null : 
 // ---------------------------------------------------------------------------
 // Visits
 
+/** Whether `token` belongs to a visit that has not timed out. */
+export function isOpenVisit(token: string | undefined, now = new Date()): boolean {
+  if (!token) return false;
+  const cutoff = sqlTime(new Date(now.getTime() - VISIT_IDLE_MINUTES * 60_000));
+  return db.prepare('SELECT 1 FROM visits WHERE token_hash = ? AND last_seen_at > ?').get(sha256(token), cutoff) !== undefined;
+}
+
 /**
  * Continues the visit behind `token`, or starts a new one when it is missing or idle for 30 minutes.
  * `registered` only ever turns on. Returns the token to keep in the visit cookie.
