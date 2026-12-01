@@ -60,6 +60,13 @@ export function Welcome() {
               <Link to="/start" state={{ from: '/assessments' }} className="btn btn-primary btn-lg">เริ่มทำแบบประเมิน <Icon name="arrow" size={20} strokeWidth={2.4} /></Link>
               <span className="small"><Link to="/assessments" style={{ fontWeight: 600 }}>ดูแบบประเมินทั้งหมดก่อน</Link></span>
             </div>
+
+            {/* Keep the lifetimes in step with the cookies set in api/src/server.ts. */}
+            <p className="cookie-note" role="note">
+              <b>การใช้คุกกี้</b> ตั้งแต่เปิดเว็บ เราใช้คุกกี้รหัสสุ่มเพื่อนับจำนวนผู้เข้าชม (ประจำเบราว์เซอร์ 400 วัน และรอบการเข้าชม 30 นาที)
+              เมื่อเริ่มใช้งานจะมีคุกกี้จำการใช้งานเพิ่ม (30 วัน) ไม่ใช้ IP หรือลักษณะเครื่องเพื่อระบุตัวคุณ ไม่มีคุกกี้ของบุคคลที่สาม
+              ลบได้จากการตั้งค่าเบราว์เซอร์
+            </p>
           </section>
         </div>
 

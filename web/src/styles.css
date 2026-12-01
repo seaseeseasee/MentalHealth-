@@ -525,6 +525,7 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: 500; margin: 0; line-he
 
 .before-card { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: #fff; border-radius: 20px; padding: 16px 20px; box-shadow: var(--shadow-1); }
 .before-card p { margin: 0; flex: 1 1 360px; font-size: 15px; line-height: 1.6; }
+.cookie-note { position: relative; margin: 16px auto 0; max-width: 640px; padding: 10px 14px; border-radius: 12px; background: rgba(255, 255, 255, .94); font-size: 13px; line-height: 1.6; color: var(--muted); }
 .hotline { display: inline-flex; align-items: center; gap: 8px; background: var(--mint-50); color: var(--mint-700); text-decoration: none; padding: 10px 16px; border-radius: 999px; font-weight: 600; font-size: 14px; }
 .landing-footer { margin-top: 32px; padding: 20px 0 28px; background: #fff; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 
