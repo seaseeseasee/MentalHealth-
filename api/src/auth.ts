@@ -45,6 +45,10 @@ function configured(name: 'ADMIN_PASSWORD' | 'ANALYST_PASSWORD'): string | null 
 
 /** Warns about settings that disable staff sign-in. Values are never printed. */
 export function checkStaffSettings(): void {
+  const admin = configured('ADMIN_PASSWORD');
+  if (admin && admin === configured('ANALYST_PASSWORD')) {
+    throw new Error('Staff passwords must be distinct');
+  }
   for (const name of ['ADMIN_PASSWORD', 'ANALYST_PASSWORD'] as const) {
     if (process.env[name] && !configured(name)) console.warn(`${name} is ignored: it needs at least ${MIN_STAFF_PASSWORD} characters.`);
   }

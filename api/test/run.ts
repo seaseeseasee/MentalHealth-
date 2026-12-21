@@ -6,7 +6,7 @@ const docker = (...args: string[]) => execFileSync('docker', args, {
   encoding: 'utf8', env: { ...process.env, MARIADB_ROOT_PASSWORD: secret }
 }).trim();
 const id = docker('run', '--rm', '-d', '--tmpfs', '/var/lib/mysql', '-e', 'MARIADB_ROOT_PASSWORD',
-  '-p', '127.0.0.1::3306', 'mariadb:11.4');
+  '-p', '127.0.0.1::3306', 'mariadb:10.11.14');
 try {
   const port = docker('port', id, '3306/tcp').split(':').at(-1)!;
   for (let i = 0; i < 90; i++) {

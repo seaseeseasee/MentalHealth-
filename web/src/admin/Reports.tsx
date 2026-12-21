@@ -35,7 +35,7 @@ export function Reports() {
   }, key);
 
   const report = REPORTS.find((r) => r.id === type)!;
-  const created = new Date().toLocaleString('th-TH', { dateStyle: 'long', timeStyle: 'short' });
+  const created = new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'long', timeStyle: 'short' });
 
   function print() {
     adminApi.printed(type).catch(() => undefined);

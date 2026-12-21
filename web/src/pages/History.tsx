@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { bandsFor, getAssessment } from '../../../shared/assessments.ts';
-import { api, thaiDate, thaiMonth, useLiveData, type Result } from '../api.ts';
+import { bangkokClock, api, thaiDate, thaiMonth, useLiveData, type Result } from '../api.ts';
 import { Icon } from '../components/Icon.tsx';
 import { AssessmentIcon, LevelChip, Loading, TrendChart } from '../components/ui.tsx';
 
@@ -176,13 +176,13 @@ export function History() {
                 <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                   {listed.map((r, i) => {
                     const def = getAssessment(r.assessmentId);
-                    const d = new Date(r.createdAt);
+                    const d = bangkokClock(r.createdAt);
                     return (
                       <li key={r.id} style={{ borderTop: i === 0 ? 0 : '1px solid var(--sunken)' }}>
                         <Link to={`/results/${r.id}`} className="row" style={{ padding: '12px 2px', textDecoration: 'none', color: 'var(--ink)' }}>
                           <div style={{ width: 46, textAlign: 'center', flexShrink: 0 }}>
-                            <div style={{ fontFamily: 'var(--font-head)', fontSize: '1.1875rem', lineHeight: 1.1, color: 'var(--heading)' }}>{d.getDate()}</div>
-                            <div className="caption muted">{thaiMonth(r.createdAt)} {String(d.getFullYear() + 543).slice(2)}</div>
+                            <div style={{ fontFamily: 'var(--font-head)', fontSize: '1.1875rem', lineHeight: 1.1, color: 'var(--heading)' }}>{d.getUTCDate()}</div>
+                            <div className="caption muted">{thaiMonth(r.createdAt)} {String(d.getUTCFullYear() + 543).slice(2)}</div>
                           </div>
                           {def && <AssessmentIcon id={def.id} icon={def.icon} size={38} />}
                           <div className="grow">

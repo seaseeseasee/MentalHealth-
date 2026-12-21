@@ -34,7 +34,7 @@
 | api/test/{abuse,access,admin,dashboard-http,dashboard,data,hardening,log-safety,timezone}.test.ts | ปรับ fixture และการอ่านผลเป็น async ยกเลิก legacy-db.ts และ migrate.test.ts ที่ทดสอบการย้าย SQLite |
 | README.md, docs/anonymous-registration.md, docs/mariadb.md | วิธีตั้งค่าและรายงาน |
 
-## ทดสอบผ่านแล้ว
+## ผลทดสอบรอบเปลี่ยนฐานเดิมบน 11.4
 
 - Node 24 และ MariaDB 11.4 ใน Docker ด้วยข้อมูลจำลอง สร้างครบ 14 ตาราง รัน npm --prefix api test ผ่าน 43 จาก 43 ไม่มีข้าม
 - ตรวจ CRUD, session หมดอายุและ logout, สิทธิ์เจ้าหน้าที่, แบบประเมินทั้ง 9, mood, CSV/JSON, CLI, dashboard, การซ่อนกลุ่มเล็ก, วันและเดือน Asia/Bangkok, retention, การปฏิเสธ query ไม่ถูกต้องและ log
@@ -42,8 +42,6 @@
 - รอบแรกพบ mysql2 คืน JSON เป็น object ทำให้ parse ซ้ำ แก้ด้วย jsonStrings และทดสอบซ้ำผ่าน
 - npm ls, TypeScript API, production build ของ web, docker compose config ด้วยค่าจำลอง, PowerShell parser และ git diff --check ผ่าน ค้น api/src และ api/test ไม่พบการเรียก SQLite ที่ตรวจหา
 
-## ยังไม่ได้ทดสอบและข้อจำกัด
+## ผลตรวจหลังเปลี่ยนฐาน
 
-- ยังไม่ได้ deploy, ทดสอบโหลดจริง, ทดสอบ TLS กับฐานปลายทาง หรือเปิดทั้งระบบผ่าน Compose ตรวจสอบเครือข่ายและสิทธิ์บัญชีแอปบน staging ชุดทดสอบใช้บัญชีผู้ดูแลใน container ชั่วคราว
-- ไม่มี mariadb-dump ใน PATH ของ Windows จึงยังไม่ได้สำรองและกู้คืนจริงด้วยสคริปต์ ควรทดสอบกู้ลงฐานว่างก่อนเปิดบริการ
-- ระบบเดิมยกเลิก session เจ้าหน้าที่เมื่อเริ่ม API และจำกัดจำนวนคำขอในหน่วยความจำของแต่ละ process ต้องพิจารณาพฤติกรรมนี้ก่อนใช้หลาย instance
+ดู [Pre-production audit](PRE_PRODUCTION_AUDIT.md) สำหรับผลรอบ MariaDB 10.11.14 ทั้ง Compose, backup และ restore ชุดทดสอบปัจจุบันใช้ 10.11.14 ขั้นตอนติดตั้งฐานที่มีอยู่แล้วและการกู้คืนอยู่ใน [README](../README.md)

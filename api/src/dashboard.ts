@@ -60,10 +60,10 @@ const small = (n: number, min: number) => (min > 0 && n > 0 && n < min ? null : 
 // Visits
 
 /** Whether `token` belongs to a visit that has not timed out. */
-export async function isOpenVisit(token: string | undefined, now = new Date()): Promise<boolean> {
+export async function isOpenVisit(token: string | undefined, now = new Date(), tx = db): Promise<boolean> {
   if (!token) return false;
   const cutoff = sqlTime(new Date(now.getTime() - VISIT_IDLE_MINUTES * 60_000));
-  return await db.get('SELECT 1 FROM visits WHERE token_hash = ? AND last_seen_at > ?', sha256(token), cutoff) !== undefined;
+  return await tx.get('SELECT 1 FROM visits WHERE token_hash = ? AND last_seen_at > ?', sha256(token), cutoff) !== undefined;
 }
 
 /**
@@ -71,15 +71,15 @@ export async function isOpenVisit(token: string | undefined, now = new Date()): 
  * `registered` only ever turns on. Returns the token to keep in the visit cookie.
  */
 export async function touchVisit({ token, visitorKey, registered, now = new Date() }:
-  { token: string | undefined; visitorKey: string; registered: boolean; now?: Date }): Promise<string> {
+  { token: string | undefined; visitorKey: string; registered: boolean; now?: Date }, tx = db): Promise<string> {
   if (token) {
     const cutoff = sqlTime(new Date(now.getTime() - VISIT_IDLE_MINUTES * 60_000));
-    const kept = (await db.run(`UPDATE visits SET last_seen_at = ?, registered = GREATEST(registered, ?)
+    const kept = (await tx.run(`UPDATE visits SET last_seen_at = ?, registered = GREATEST(registered, ?)
         WHERE token_hash = ? AND last_seen_at > ?`, sqlTime(now), registered ? 1 : 0, sha256(token), cutoff)).affectedRows;
     if (kept) return token;
   }
   const fresh = randomToken();
-  await db.run('INSERT INTO visits (token_hash, visitor_hash, started_at, last_seen_at, registered) VALUES (?, ?, ?, ?, ?)', sha256(fresh), visitorKey, sqlTime(now), sqlTime(now), registered ? 1 : 0);
+  await tx.run('INSERT INTO visits (token_hash, visitor_hash, started_at, last_seen_at, registered) VALUES (?, ?, ?, ?, ?)', sha256(fresh), visitorKey, sqlTime(now), sqlTime(now), registered ? 1 : 0);
   return fresh;
 }
 
@@ -135,20 +135,23 @@ export async function visitorsReport({ from, to }: { from: string; to: string },
   const archive = new Map((await db.all('SELECT * FROM visit_monthly WHERE month >= ? AND month <= ?', from.slice(0, 7), to.slice(0, 7)) as
     (Totals & { month: string })[]).map((r) => [r.month, r]));
 
-  const series = await Promise.all(periodList(from, to, granularity).map(async (period) => {
+  const format = granularity === 'day' ? '%Y-%m-%d' : '%Y-%m';
+  const grouped = await db.all(`SELECT DATE_FORMAT(started_at + INTERVAL 7 HOUR, '${format}') AS period,
+    ${VISIT_TOTALS} FROM visits WHERE started_at >= ? AND started_at < ? GROUP BY period`,
+    ...bounds(from, to)) as (Totals & { period: string })[];
+  const live = new Map(grouped.map(row => [row.period, row]));
+  const series = periodList(from, to, granularity).map((period) => {
     const outside = granularity === 'day'
       ? period < firstDay || period > today
       : period < firstDay.slice(0, 7) || period > today.slice(0, 7);
     let totals: Totals | null = null;
     if (granularity === 'month' && archive.has(period)) totals = archive.get(period)!;
     else if (!outside && !archive.has(period.slice(0, 7))) {
-      totals = granularity === 'day'
-        ? await rawTotals(period, period)
-        : await rawTotals(period + '-01' < from ? from : period + '-01', monthEnd(period) > to ? to : monthEnd(period));
+      totals = live.get(period) ?? { visits: 0, unique_visitors: 0, registered_visits: 0, registered_visitors: 0 };
     }
     const s = summarize(totals);
     return { period, visits: s.visits, uniqueVisitors: s.uniqueVisitors, registeredVisitors: s.registeredVisitors, unregisteredVisitors: s.unregisteredVisitors };
-  }));
+  });
 
   let summary: Record<keyof ReturnType<typeof summarize>, number | null>;
   if (!archive.size) {

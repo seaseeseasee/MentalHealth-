@@ -61,7 +61,8 @@
 | PUT | `/api/profile` | `{ageRange, gender}` |
 | PUT | `/api/preferences` | `{avatar?, notifyMood?}` |
 | GET/DELETE | `/api/me/export`, `/api/me` | ดาวน์โหลด / ลบข้อมูลของตน |
-| POST | `/api/attempts`, `/api/results` | ต้องมี session |
+| POST | `/api/attempts` | ต้องมี session เปิดซ้ำในช่วง 24 ชั่วโมงจะได้ attempt ที่ยังไม่ปิด |
+| POST | `/api/results` | สร้างผล 201 ส่ง attemptId เดิมและคำตอบเดิมซ้ำได้ 200 กับผลเดิม หากคำตอบขัดกัน หรือไม่พบ attempt ของผู้ใช้นี้ได้ 409 รหัสผิดรูปแบบได้ 400 หากไม่ส่ง attemptId จะสร้างรายการใหม่ทุกครั้ง |
 | GET/DELETE | `/api/results`, `/api/results/:id` | ของตนเองเท่านั้น |
 | PUT/GET | `/api/moods/today`, `/api/moods`, `/api/stats` | |
 | GET | `/api/assessments/availability` | เปิดสาธารณะ |
@@ -126,4 +127,4 @@
 
 - ชื่ออยู่ใน `localStorage` คีย์ `mindease:name` เท่านั้น
 - API ไม่บันทึก body ของคำขอลง log และไม่เก็บ IP ในฐานข้อมูล (ใช้ในหน่วยความจำเพื่อจำกัดการยิงคำขอ)
-- access log ของ nginx ยังบันทึก IP ตามค่าเริ่มต้น (ไม่ได้ใช้วิเคราะห์) ปิดได้ใน `web/nginx.conf` หากนโยบายต้องการ
+- ปิด access log ของ nginx ในเว็บแล้ว ตรวจนโยบายการเก็บ log ของ reverse proxy ภายนอกแยกอีกครั้ง

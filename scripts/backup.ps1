@@ -1,28 +1,45 @@
-# Copies a consistent snapshot of the MindEase database out of Docker. Safe while the site is running.
-#   powershell -File scripts\backup.ps1 -Destination D:\mindease-backup
-# The files contain health data: keep them on an encrypted disk with restricted access.
-# Nothing is ever deleted from the destination; remove old copies according to your retention policy.
+# Use a protected [client] option file. With -Container the absolute path is inside the DB container.
 param(
-    [Parameter(Mandatory = $true)][string]$Destination,
-    [string]$Project = 'mindease'
+    [Parameter(Mandatory=$true)][string]$Destination,
+    [Parameter(Mandatory=$true)][string]$DefaultsFile,
+    [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9_]+$')][string]$Database,
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_.-]*$')][string]$Container
 )
-
-$ErrorActionPreference = 'Continue' # docker writes progress to stderr; exit codes are checked instead
-Set-Location (Split-Path -Parent $PSScriptRoot)
-
-$name = "mindease-$(Get-Date -Format 'yyyyMMdd-HHmmss').bak"
-$target = Join-Path $Destination $name
-if (-not (Test-Path -LiteralPath $Destination)) {
-    New-Item -ItemType Directory -Path $Destination -ErrorAction Stop | Out-Null
+$ErrorActionPreference = 'Stop'
+if (-not (Test-Path -LiteralPath $Destination -PathType Container)) {
+    throw 'Create a restricted backup directory first.'
 }
-
-docker compose -p $Project exec -T api node --disable-warning=ExperimentalWarning src/migrate.ts backup "/data/$name"
-if ($LASTEXITCODE -ne 0) { Write-Error 'Backup inside the container failed'; exit 1 }
-
-docker compose -p $Project cp "api:/data/$name" $target
-$copied = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath $target) -and ((Get-Item -LiteralPath $target).Length -gt 0)
-
-# The temporary copy is removed only after it has safely arrived, so a failed copy loses nothing.
-if (-not $copied) { Write-Error "Copy failed; the snapshot is still in the container at /data/$name"; exit 1 }
-docker compose -p $Project exec -T api rm "/data/$name"
-Write-Output "Backup written to $target"
+$target = Join-Path (Resolve-Path -LiteralPath $Destination).Path "mindease-$(Get-Date -Format 'yyyyMMdd-HHmmss')-$([guid]::NewGuid()).bak"
+$partial = "$target.partial"
+$options = @('--single-transaction', '--quick', '--skip-add-drop-table', '--default-character-set=utf8mb4', '--hex-blob')
+if ($Container) {
+    if ($DefaultsFile -notmatch '^/[A-Za-z0-9_./-]+$') { throw 'Use an absolute container path without spaces.' }
+    # Copy bytes directly. PowerShell 5 redirection would transcode the dump.
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo.FileName = (Get-Command docker -CommandType Application | Select-Object -First 1).Path
+    $process.StartInfo.Arguments = "exec $Container mariadb-dump --defaults-file=$DefaultsFile $options $Database"
+    $process.StartInfo.UseShellExecute = $false
+    $process.StartInfo.CreateNoWindow = $true
+    $process.StartInfo.RedirectStandardOutput = $true
+    $output = [IO.File]::Open($partial, 'CreateNew', 'Write', 'None')
+    try {
+        [void]$process.Start()
+        $process.StandardOutput.BaseStream.CopyTo($output)
+        $process.WaitForExit()
+        $status = $process.ExitCode
+    } finally {
+        $output.Dispose()
+        $process.Dispose()
+    }
+} else {
+    $config = (Resolve-Path -LiteralPath $DefaultsFile).Path
+    & mariadb-dump "--defaults-file=$config" @options "--result-file=$partial" $Database
+    $status = $LASTEXITCODE
+}
+if ($status -ne 0 -or (Get-Item -LiteralPath $partial).Length -eq 0) {
+    throw 'Dump failed. Do not restore the partial file.'
+}
+$hash = (Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash
+Move-Item -LiteralPath $partial -Destination $target
+Set-Content -LiteralPath "$target.sha256" -Value $hash -Encoding Ascii
+Write-Output $target

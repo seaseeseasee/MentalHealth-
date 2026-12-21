@@ -122,7 +122,7 @@ export function Overview() {
               <ul className="a-events">
                 {act.data.adminEvents.map((e, i) => (
                   <li key={i}>
-                    <span className="a-muted">{new Date(e.at).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                    <span className="a-muted">{new Date(e.at).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' })}</span>
                     <span>{ACTION_TH[e.action] ?? e.action}{e.detail ? ` · ${e.detail}` : ''}</span>
                   </li>
                 ))}

@@ -25,8 +25,14 @@ test('parallel attempts, JSON export, mood upsert and deletion cascades', async 
     assert.deepEqual(attempts.map(a => a.status).sort(), [200,200,200,201]);
     assert.equal(new Set(attempts.map(a => a.data.attemptId)).size, 1);
     const answers = [1,1,1,1,1];
-    const result = await browser.call('POST','/results',{ assessmentId:'st5', answers, attemptId: attempts[0].data.attemptId });
-    assert.equal(result.status, 201);
+    const body = { assessmentId: 'st5', answers, attemptId: attempts[0].data.attemptId };
+    const submissions = await Promise.all(Array.from({ length: 4 }, () => browser.call('POST', '/results', body)));
+    assert.deepEqual(submissions.map(s => s.status).sort(), [200, 200, 200, 201]);
+    assert.equal(new Set(submissions.map(s => s.data.result.id)).size, 1);
+    const result = submissions[0];
+    assert.equal((await db.get('SELECT COUNT(*) AS n FROM results'))?.n, 1);
+    assert.equal((await db.get('SELECT COUNT(*) AS n FROM assessment_attempts'))?.n, 1);
+    assert.equal((await browser.call('POST','/results',{ ...body, answers: [0,0,0,0,0] })).status, 409);
     for (const mood of [1,4]) assert.equal((await browser.call('PUT','/moods/today',{ mood })).status, 200);
     const exported = (await browser.call('GET','/me/export')).data;
     assert.deepEqual(exported.results[0].answers, answers);
@@ -41,6 +47,24 @@ test('parallel attempts, JSON export, mood upsert and deletion cascades', async 
     for (const table of ['sessions','users','moods','results','assessment_attempts','usage_events']) {
       assert.equal(await db.get('SELECT 1 FROM ' + table), undefined);
     }
+  } finally {
+    await server.stop();
+  }
+});
+
+test('registration rolls back user, session and visit when usage logging fails', async () => {
+  const server = await startServer({});
+  try {
+    // This file has its own short-lived database. Simulate a fault on the last write.
+    await db.run(`CREATE TRIGGER simulate_usage_failure BEFORE INSERT ON usage_events
+      FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test failure'`);
+    const before = await db.get('SELECT COUNT(*) AS n FROM visits');
+    const browser = new Browser(server.base);
+    assert.equal((await browser.register()).status, 500);
+    assert.equal(browser.jar.size, 0);
+    assert.deepEqual(await db.get('SELECT COUNT(*) AS n FROM visits'), before);
+    assert.equal(await db.get('SELECT 1 FROM users'), undefined);
+    assert.equal(await db.get('SELECT 1 FROM sessions'), undefined);
   } finally {
     await server.stop();
   }

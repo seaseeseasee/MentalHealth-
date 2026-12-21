@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { getAssessment, optionsFor, type Sex } from '../../../shared/assessments.ts';
-import { api } from '../api.ts';
+import { api, ApiError } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { BackButton, CrisisNotice } from '../components/ui.tsx';
@@ -123,11 +123,20 @@ export function Questionnaire() {
     setSubmitting(true);
     setError('');
     try {
-      const { result } = await api.submitResult({ assessmentId: a!.id, answers: answers as number[], sex: a!.askSex ? sex : undefined, attemptId: state.attemptId });
+      // If the initial request was interrupted, obtain a retry key before sending answers.
+      const attemptId = state.attemptId ?? (await api.startAttempt(a!.id)).attemptId;
+      if (!hasAttempt) setState(s => ({ ...s, attemptId }));
+      const { result } = await api.submitResult({ assessmentId: a!.id, answers: answers as number[], sex: a!.askSex ? sex : undefined, attemptId });
       saveDraft(user?.id, a!.id, null);
       navigate(`/results/${result.id}`, { replace: true });
     } catch (err) {
-      setError((err as Error).message);
+      if (err instanceof ApiError && err.status === 409) {
+        // A different tab may have finished this attempt. Never submit the draft automatically.
+        setState(s => ({ ...s, attemptId: undefined }));
+        setError('รายการเดิมปิดแล้ว กรุณาตรวจคำตอบก่อนกดส่งอีกครั้งเพื่อบันทึกเป็นรายการใหม่');
+      } else {
+        setError((err as Error).message);
+      }
       setSubmitting(false);
     }
   }

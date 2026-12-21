@@ -10,11 +10,19 @@
 
 ## ตั้งค่า MariaDB ก่อนเปิด API
 
-ใช้ MariaDB 11.4 และ Node.js 24 ตามที่ทดสอบ สร้างฐานใหม่เพียงครั้งเดียวด้วยบัญชีผู้ดูแลใน MariaDB client ที่เปิดจากรากโปรเจกต์ ตัวอย่างใช้ชื่อ mindease_new เปลี่ยนให้ตรงกับ DB_NAME
+ทดสอบกับ MariaDB 10.11.14 และ Node.js 24 ดู [ผลตรวจล่าสุด](docs/PRE_PRODUCTION_AUDIT.md) ก่อนเปิดบริการ
+
+สำหรับฐานที่จัดเตรียมไว้แล้ว ให้ผู้ดูแลเปิด MariaDB client จากรากโปรเจกต์ด้วย charset utf8mb4 และเลือกฐานให้ตรงกับ DB_NAME รันส่วนแรกแยกก่อน
 
 ```sql
-CREATE DATABASE mindease_new CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
-USE mindease_new;
+USE mch_db;
+SELECT DATABASE(), VERSION();
+SHOW TABLES;
+```
+
+ดำเนินการต่อเมื่อยืนยันปลายทางและฐานว่างเท่านั้น ถ้าพบตารางหรือเกิดข้อผิดพลาดกลางทาง ให้หยุดตรวจสอบก่อน เพราะ DDL อาจมีผลไปแล้วบางส่วน
+
+```sql
 SOURCE database/schema.sql;
 SHOW TABLES;
 SELECT COUNT(*) FROM app_settings;
@@ -38,12 +46,18 @@ build ตรวจ TypeScript แบบ noEmit เพราะ Node 24 รัน
 
 ## รันด้วย Docker
 
+ใช้ Docker Engine 25+ และ Compose 2.20.2+ ที่รองรับ start_interval เตรียมฐานก่อนรัน หาก MariaDB อยู่บน host ต้องตั้ง DB_HOST เป็นชื่อหรือที่อยู่ที่ container เข้าถึงได้ localhost ภายใน API หมายถึง container เอง ตรวจ bind-address, firewall และสิทธิ์จากเครือข่าย Docker จำกัดพอร์ตฐานเฉพาะเครือข่ายภายในที่ต้องใช้
+
+ADMIN_EMAILS ไม่มีผลต่อสิทธิ์ ระบบใช้รหัสผ่านแยกสำหรับ admin และ analyst หากตั้งทั้งสองค่าต้องต่างกัน กำหนดค่าสุ่มผ่านระบบจัดเก็บ secret สำหรับ production
+
 ```bash
 test -e .env || cp .env.example .env  # เติมการตั้งค่าก่อนเปิดบริการ
-docker compose up -d --build
+docker compose config --quiet
+docker compose up -d --build --wait
+docker compose ps
 ```
 
-เปิด http://localhost:8480 (แดชบอร์ด: http://localhost:8480/admin)
+สำหรับทดสอบภายในเครื่องที่ COOKIE_SECURE=false เปิด http://localhost:8480 (แดชบอร์ด: http://localhost:8480/admin)
 
 | ตัวแปร | ค่าเริ่มต้น | ความหมาย |
 | --- | --- | --- |
@@ -72,13 +86,25 @@ docker compose up -d
 
 ## สำรองข้อมูล
 
-ใช้ mariadb-dump บนเครื่องสำรองข้อมูล โดยตั้งค่า host, port, user และ password ในกลุ่ม [client] ของ option file ที่จำกัดสิทธิ์อ่าน เก็บไฟล์นี้และสำเนาข้อมูลสุขภาพนอก repository บนดิสก์เข้ารหัส
+สร้างโฟลเดอร์ปลายทางที่จำกัดสิทธิ์ก่อน ใช้ mariadb-dump บนเครื่องสำรองข้อมูล โดยตั้งค่า host, port, user และ password ในกลุ่ม [client] ของ option file ที่จำกัดสิทธิ์อ่าน เก็บไฟล์นี้และสำเนาข้อมูลสุขภาพนอก repository บนดิสก์เข้ารหัส
 
 ```powershell
-powershell -File scripts\backup.ps1 -Destination D:\mindease-backup -DefaultsFile D:\private\backup.cnf -Database mindease_new
+powershell -File scripts\backup.ps1 -Destination D:\mindease-backup -DefaultsFile D:\private\backup.cnf -Database mch_db
 ```
 
-ทดสอบกู้คืนในฐานใหม่ที่ว่างด้วย MariaDB client โดยเลือกฐานปลายทางแล้วใช้ SOURCE ตามด้วย path ของไฟล์ .bak ที่สำรองสำเร็จ ตรวจจำนวนแถวและ API ในสภาพแวดล้อมทดสอบก่อนใช้งาน
+กรณีใช้ Docker ให้เพิ่ม -Container ตามด้วยชื่อ container ฐานข้อมูล และใช้ -DefaultsFile เป็น absolute path ของไฟล์ [client] ภายใน container ไม่มีการตั้งเวลาสำรองอัตโนมัติ
+
+สคริปต์สร้าง .bak และ .bak.sha256 ห้ามใช้ไฟล์ .partial ตรวจ hash ก่อนกู้คืน เช่น กำหนด $file เป็น path ของ .bak แล้วรันใน PowerShell
+
+```powershell
+if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne (Get-Content -LiteralPath "$file.sha256" -Raw).Trim()) { throw 'Checksum mismatch' }
+```
+
+ใช้ MariaDB client รุ่นที่เข้ากันได้กับ mariadb-dump เลือกฐานทดสอบว่างใหม่คนละฐานกับต้นทาง ตรวจ SELECT DATABASE() และ SHOW TABLES ก่อนใช้ SOURCE ตามด้วย path ของไฟล์ .bak โดยไม่ต้อง import schema ซ้ำ ตรวจจำนวนแถว CHECKSUM TABLE, FK และ API ในสภาพแวดล้อมแยก สำเนารวม token hash ของ sessions และข้อมูลสุขภาพ ควบคุมสิทธิ์และพิจารณาเพิกถอน session ที่กู้คืนก่อนให้บริการ
+
+### แก้ปัญหาเบื้องต้น
+
+หาก API ไม่ healthy ตรวจ docker compose ps และ docker compose logs --tail 50 api ในเครื่องที่อนุญาต ตรวจ DB_HOST, DB_PORT, สิทธิ์ของบัญชีและ app_settings ทั้งสามแถว หาก DB เริ่มช้าเกินช่วงรอให้ตรวจ DB จนพร้อมแล้วรัน docker compose up -d --wait อีกครั้ง หากเว็บตอบ 502 ให้ตรวจ health ของ api และ DNS บน network ของ Compose หาก login แล้ว session หายให้ตรวจ HTTPS, COOKIE_SECURE และการ restart ของ API หลีกเลี่ยงการแชร์ logs หรือผล config ที่มีค่าจริง
 
 ## ก่อนเปิดให้เครื่องอื่นเข้าใช้
 
