@@ -63,7 +63,7 @@ export function Profile() {
     }
   }
 
-  const selectStyle = { minHeight: 42, borderRadius: 12, border: '1px solid var(--line)', background: '#fff', padding: '0 10px' };
+  const selectStyle = { minHeight: 42, borderRadius: 12, border: '1px solid var(--line)', background: '#fff', padding: '0 10px', maxWidth: '100%' };
 
   return (
     <main className="screen wide profile">
@@ -73,7 +73,7 @@ export function Profile() {
         <aside className="profile-side">
           <section className="profile-card">
             <div className="profile-avatar"><Avatar config={avatar} size={128} bg="#fff" label="อวตารของคุณ" /></div>
-            <div style={{ fontFamily: 'var(--font-head)', fontSize: 22, color: 'var(--heading)', marginTop: 10 }}>{name ? `คุณ${name}` : 'ยังไม่ได้ตั้งชื่อ'}</div>
+            <div style={{ fontFamily: 'var(--font-head)', fontSize: '1.375rem', color: 'var(--heading)', marginTop: 10 }}>{name ? `คุณ${name}` : 'ยังไม่ได้ตั้งชื่อ'}</div>
             <div className="profile-stats">
               <div><b>{stats?.totalResults ?? '–'}</b><span>ครั้งที่ประเมิน</span></div>
               <div><b>{stats?.streak ?? '–'}</b><span>วันบันทึกต่อเนื่อง</span></div>
@@ -93,7 +93,7 @@ export function Profile() {
             </div>
             <div className="segmented" role="tablist" aria-label="ส่วนที่ปรับแต่ง">
               {PARTS.map((p) => (
-                <button key={p.id} type="button" role="tab" aria-selected={part === p.id} onClick={() => setPart(p.id)} style={{ fontSize: 13 }}>{p.label}</button>
+                <button key={p.id} type="button" role="tab" aria-selected={part === p.id} onClick={() => setPart(p.id)} style={{ fontSize: '0.8125rem' }}>{p.label}</button>
               ))}
             </div>
             <div role="tabpanel" className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
@@ -102,7 +102,7 @@ export function Profile() {
                 return (
                   <button key={value} type="button" aria-pressed={on} onClick={() => setAvatar({ ...avatar, [part]: value })}
                     className="row"
-                    style={{ gap: 8, minHeight: 44, padding: current.swatch ? '0 14px 0 6px' : '0 16px', borderRadius: 999, border: `2px solid ${on ? 'var(--lav-600)' : 'var(--line)'}`, background: on ? 'var(--lav-50)' : '#fff', fontSize: 14, cursor: 'pointer' }}>
+                    style={{ gap: 8, minHeight: 44, padding: current.swatch ? '0 14px 0 6px' : '0 16px', borderRadius: 999, border: `2px solid ${on ? 'var(--lav-600)' : 'var(--line)'}`, background: on ? 'var(--lav-50)' : '#fff', fontSize: '0.875rem', cursor: 'pointer' }}>
                     {current.swatch && <span style={{ width: 28, height: 28, borderRadius: '50%', background: value, border: '2px solid #fff', boxShadow: '0 0 0 1px var(--line)' }} />}
                     {label}
                   </button>
@@ -114,7 +114,7 @@ export function Profile() {
                 ใส่แว่นตา
                 <input type="checkbox" className="switch" checked={avatar.glasses} onChange={(e) => setAvatar({ ...avatar, glasses: e.target.checked })} />
               </label>
-              <button type="button" className="btn btn-primary" style={{ minHeight: 44, fontSize: 15 }} disabled={!dirty || saving}
+              <button type="button" className="btn btn-primary" style={{ minHeight: 44, fontSize: '0.9375rem' }} disabled={!dirty || saving}
                 onClick={() => save(() => api.updatePreferences({ avatar }), 'บันทึกอวตารแล้ว')}>
                 บันทึกอวตาร
               </button>
@@ -131,8 +131,8 @@ export function Profile() {
                 <span className="sr-only">ชื่อที่ต้องการให้เรียก</span>
                 <input id="preferred-name" autoComplete="off" maxLength={40} value={draftName} onChange={(e) => setDraftName(e.target.value)} />
               </label>
-              <button className="btn btn-primary" style={{ minHeight: 44, fontSize: 15 }} disabled={!draftName.trim() || draftName.trim() === name}>บันทึกชื่อ</button>
-              <button type="button" className="btn btn-secondary" style={{ minHeight: 44, fontSize: 15 }} disabled={!name}
+              <button className="btn btn-primary" style={{ minHeight: 44, fontSize: '0.9375rem' }} disabled={!draftName.trim() || draftName.trim() === name}>บันทึกชื่อ</button>
+              <button type="button" className="btn btn-secondary" style={{ minHeight: 44, fontSize: '0.9375rem' }} disabled={!name}
                 onClick={() => { saveName(''); setDraftName(''); setMessage('ล้างชื่อที่บันทึกไว้แล้ว'); }}>ล้างชื่อ</button>
             </form>
           </section>
@@ -141,31 +141,31 @@ export function Profile() {
             <h2 id="settings-h" className="h2" style={{ marginBottom: 4 }}>ข้อมูลและการตั้งค่า</h2>
             <label className="settings-row">
               <span className="icon-circle" style={{ width: 38, height: 38, background: '#1E63C4' }}><Icon name="calendar" size={18} /></span>
-              <span className="grow" style={{ fontSize: 15 }}>ช่วงอายุ</span>
+              <span className="grow" style={{ fontSize: '0.9375rem' }}>ช่วงอายุ</span>
               <select value={user.ageRange} disabled={saving} onChange={(e) => saveDetails(e.target.value as AgeRange, user.gender)} style={selectStyle}>
                 {AGE_RANGES.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
               </select>
             </label>
             <label className="settings-row">
               <span className="icon-circle" style={{ width: 38, height: 38, background: '#B98600' }}><Icon name="user" size={18} /></span>
-              <span className="grow" style={{ fontSize: 15 }}>เพศ<span className="caption muted" style={{ display: 'block' }}>ชาย/หญิง ใช้เลือกเกณฑ์ของ AUDIT-C หากเลือกอื่นจะถามเพศกำเนิดตอนทำ</span></span>
+              <span className="grow" style={{ fontSize: '0.9375rem' }}>เพศ<span className="caption muted" style={{ display: 'block' }}>ชาย/หญิง ใช้เลือกเกณฑ์ของ AUDIT-C หากเลือกอื่นจะถามเพศกำเนิดตอนทำ</span></span>
               <select value={user.gender} disabled={saving} onChange={(e) => saveDetails(user.ageRange, e.target.value as Gender)} style={selectStyle}>
                 {GENDERS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
               </select>
             </label>
             <label className="settings-row">
               <span className="icon-circle" style={{ width: 38, height: 38, background: '#7A58D6' }}><Icon name="bell" size={18} /></span>
-              <span className="grow"><span style={{ display: 'block', fontSize: 15 }}>เตือนบันทึกอารมณ์</span><span className="caption muted">เก็บค่าที่ตั้งไว้ · ระบบแจ้งเตือนจะเปิดใช้ในเวอร์ชันถัดไป</span></span>
+              <span className="grow"><span style={{ display: 'block', fontSize: '0.9375rem' }}>เตือนบันทึกอารมณ์</span><span className="caption muted">เก็บค่าที่ตั้งไว้ · ระบบแจ้งเตือนจะเปิดใช้ในเวอร์ชันถัดไป</span></span>
               <input type="checkbox" className="switch" checked={user.notifyMood} onChange={(e) => save(() => api.updatePreferences({ notifyMood: e.target.checked }), 'บันทึกการตั้งค่าแล้ว')} />
             </label>
           </section>
 
           <section className="card" aria-labelledby="pdpa-h" style={{ padding: '14px 16px 4px' }}>
             <h2 id="pdpa-h" className="h2 row" style={{ gap: 8 }}><span style={{ color: '#2E9E62', display: 'flex' }}><Icon name="shield" /></span>ความเป็นส่วนตัวและข้อมูล (PDPA)</h2>
-            <p className="caption muted" style={{ margin: '6px 0 0', fontSize: 13 }}>ให้ความยินยอมเมื่อ {thaiDate(user.consentAt)} · ผลรายบุคคลแสดงให้คุณเท่านั้น ผู้ดูแลระบบเห็นเฉพาะสถิติภาพรวมที่ไม่ระบุตัวบุคคล</p>
+            <p className="caption muted" style={{ margin: '6px 0 0', fontSize: '0.8125rem' }}>ให้ความยินยอมเมื่อ {thaiDate(user.consentAt)} · ผลรายบุคคลแสดงให้คุณเท่านั้น ผู้ดูแลระบบเห็นเฉพาะสถิติภาพรวมที่ไม่ระบุตัวบุคคล</p>
             <a className="settings-row" href="/api/me/export" download="mindease-data.json">
               <span className="icon-circle" style={{ width: 38, height: 38, background: '#2E9E62' }}><Icon name="download" size={18} /></span>
-              <span className="grow" style={{ fontSize: 15 }}>ดาวน์โหลดข้อมูลของฉัน (JSON)</span>
+              <span className="grow" style={{ fontSize: '0.9375rem' }}>ดาวน์โหลดข้อมูลของฉัน (JSON)</span>
               <Icon name="next" size={16} />
             </a>
             {confirm === 'end' ? (
@@ -179,7 +179,7 @@ export function Profile() {
             ) : (
               <button type="button" className="settings-row" onClick={() => setConfirm('end')}>
                 <span className="icon-circle" style={{ width: 38, height: 38, background: '#1E63C4' }}><Icon name="logout" size={18} /></span>
-                <span className="grow" style={{ fontSize: 15 }}>จบการใช้งานบนเบราว์เซอร์นี้<span className="caption muted" style={{ display: 'block' }}>สำหรับเครื่องที่ใช้ร่วมกับคนอื่น</span></span>
+                <span className="grow" style={{ fontSize: '0.9375rem' }}>จบการใช้งานบนเบราว์เซอร์นี้<span className="caption muted" style={{ display: 'block' }}>สำหรับเครื่องที่ใช้ร่วมกับคนอื่น</span></span>
               </button>
             )}
             {confirm === 'delete' ? (
@@ -193,7 +193,7 @@ export function Profile() {
             ) : (
               <button type="button" className="settings-row" onClick={() => setConfirm('delete')}>
                 <span className="icon-circle" style={{ width: 38, height: 38, background: 'var(--rose-50)', color: 'var(--rose-700)' }}><Icon name="trash" size={18} /></span>
-                <span className="grow" style={{ fontSize: 15, color: 'var(--rose-700)' }}>ลบข้อมูลทั้งหมดของฉัน</span>
+                <span className="grow" style={{ fontSize: '0.9375rem', color: 'var(--rose-700)' }}>ลบข้อมูลทั้งหมดของฉัน</span>
               </button>
             )}
           </section>

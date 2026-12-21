@@ -100,7 +100,7 @@ export function Settings() {
             <input type="number" min={5} max={50} required disabled={!isAdmin} value={value} placeholder={String(current ?? 5)}
               onChange={(e) => setValue(e.target.value === '' ? '' : Number(e.target.value))} />
           </label>
-          <button className="btn btn-primary" style={{ minHeight: 46, fontSize: 15 }} disabled={!isAdmin}>บันทึก</button>
+          <button className="btn btn-primary" style={{ minHeight: 46, fontSize: '0.9375rem' }} disabled={!isAdmin}>บันทึก</button>
         </form>
         {msg && <p className="small" role="status" style={{ margin: '10px 0 0' }}>{msg}</p>}
       </section>

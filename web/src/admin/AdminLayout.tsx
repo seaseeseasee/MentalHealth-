@@ -104,7 +104,7 @@ export function AdminLayout() {
             ))}
           </nav>
           <Link to="/" className="admin-back"><Icon name="back" size={16} />กลับไปหน้าผู้ใช้</Link>
-          <button type="button" className="admin-back" style={{ marginTop: 0, background: 'none', border: 0, cursor: 'pointer', font: 'inherit', fontSize: 13.5 }} onClick={signOut}>
+          <button type="button" className="admin-back" style={{ marginTop: 0, background: 'none', border: 0, cursor: 'pointer', font: 'inherit', fontSize: '0.8438rem' }} onClick={signOut}>
             <Icon name="logout" size={16} />ออกจากระบบ
           </button>
         </aside>
@@ -134,7 +134,7 @@ export function AdminLayout() {
               </div>
             )}
             {showRange && (
-              <Link to={'/admin/reports' + search} className="btn btn-primary no-print" style={{ minHeight: 44, fontSize: 15, padding: '0 18px' }}>
+              <Link to={'/admin/reports' + search} className="btn btn-primary no-print" style={{ minHeight: 44, fontSize: '0.9375rem', padding: '0 18px' }}>
                 <Icon name="download" size={18} />Export Report
               </Link>
             )}

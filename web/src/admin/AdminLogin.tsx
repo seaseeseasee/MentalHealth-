@@ -27,7 +27,7 @@ export function AdminLogin() {
     <main className="auth-main" style={{ minHeight: '100dvh' }}>
       <div className="auth-card">
         <Link to="/welcome" className="auth-back"><Icon name="back" size={18} />กลับหน้าแรก</Link>
-        <h1 className="h1" style={{ fontSize: 26 }}>เข้าสู่ระบบเจ้าหน้าที่</h1>
+        <h1 className="h1" style={{ fontSize: '1.625rem' }}>เข้าสู่ระบบเจ้าหน้าที่</h1>
         <p className="muted small" style={{ margin: '4px 0 20px' }}>สำหรับผู้ดูแลระบบและผู้วิเคราะห์ข้อมูลเท่านั้น</p>
         <form onSubmit={submit} className="stack" style={{ gap: 14 }}>
           <label className="field">รหัสผ่าน

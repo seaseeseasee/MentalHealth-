@@ -72,8 +72,8 @@ function BreathingCard() {
   return (
     <section className="breath-card">
       <div className="grow" style={{ minWidth: 0 }}>
-        <span className="chip" style={{ background: '#fff', color: 'var(--lav-600)', fontSize: 12 }}>แนะนำสำหรับคุณ</span>
-        <h2 style={{ fontSize: 24, margin: '10px 0 4px' }}>ฝึกหายใจ 4-7-8</h2>
+        <span className="chip" style={{ background: '#fff', color: 'var(--lav-600)', fontSize: '0.75rem' }}>แนะนำสำหรับคุณ</span>
+        <h2 style={{ fontSize: '1.5rem', margin: '10px 0 4px' }}>ฝึกหายใจ 4-7-8</h2>
         <p className="small" style={{ color: 'var(--heading)', margin: '0 0 14px', lineHeight: 1.55 }} aria-live="polite">
           {running ? `รอบ ${cycle}/${CYCLES} · ${phase.label} ${left} วินาที` : 'ช่วยให้ใจสงบลง เหมาะก่อนนอน · ประมาณ 1 นาที'}
         </p>
@@ -84,7 +84,7 @@ function BreathingCard() {
             ))}
           </div>
         )}
-        <button type="button" className="btn btn-primary" style={{ minHeight: 46, fontSize: 15 }} aria-pressed={running} onClick={toggle}>
+        <button type="button" className="btn btn-primary" style={{ minHeight: 46, fontSize: '0.9375rem' }} aria-pressed={running} onClick={toggle}>
           <Icon name={running ? 'pause' : 'play'} size={18} />{running ? 'หยุด' : 'เริ่มเลย'}
         </button>
       </div>
@@ -114,7 +114,7 @@ export function SelfCare() {
 
       <section>
         <div className="section-head" style={{ marginBottom: 12 }}>
-          <h2 className="h2" style={{ fontSize: 18, marginRight: 'auto' }}>กิจกรรมดูแลใจ</h2>
+          <h2 className="h2" style={{ fontSize: '1.125rem', marginRight: 'auto' }}>กิจกรรมดูแลใจ</h2>
           <div className="seg" role="group" aria-label="หมวดกิจกรรม">
             {filters.map((f) => (
               <button key={f.id} type="button" aria-pressed={cat === f.id} onClick={() => setCat(f.id)}>{f.label}</button>
@@ -130,7 +130,7 @@ export function SelfCare() {
                   <span className="care-title">{a.title}</span>
                   <span className="caption muted">{a.meta}</span>
                 </span>
-                <span className="chip" style={{ background: 'var(--lav-50)', color: 'var(--lav-600)', fontSize: 12 }}>{CAT_LABEL[a.cat]}</span>
+                <span className="chip" style={{ background: 'var(--lav-50)', color: 'var(--lav-600)', fontSize: '0.75rem' }}>{CAT_LABEL[a.cat]}</span>
                 <span className="care-chevron"><Icon name="next" size={18} /></span>
               </summary>
               <ol>
@@ -142,7 +142,7 @@ export function SelfCare() {
       </section>
 
       <section>
-        <h2 className="h2" style={{ fontSize: 18, marginBottom: 12 }}>บทความน่าอ่าน</h2>
+        <h2 className="h2" style={{ fontSize: '1.125rem', marginBottom: 12 }}>บทความน่าอ่าน</h2>
         <div className="care-grid">
           {ARTICLES.map((ar) => (
             <details key={ar.title} className="care-item">

@@ -40,7 +40,7 @@ export function ResultPage() {
   return (
     <main className="screen no-nav" style={{ paddingTop: 16, gap: 14, maxWidth: 680 }}>
       <div className="print-only" style={{ borderBottom: '3px solid var(--lav-600)', paddingBottom: 10, marginBottom: 6 }}>
-        <div style={{ fontFamily: 'var(--font-head)', fontSize: 20, color: 'var(--heading)' }}>MindEase · รายงานผลการประเมินสุขภาพจิต</div>
+        <div style={{ fontFamily: 'var(--font-head)', fontSize: '1.25rem', color: 'var(--heading)' }}>MindEase · รายงานผลการประเมินสุขภาพจิต</div>
         <div className="small muted">{name && <>ชื่อที่ใช้เรียก: {name} · </>}วันที่ประเมิน: {thaiDate(result.createdAt)} · วันที่พิมพ์: {thaiDate(new Date().toISOString())}</div>
       </div>
 
@@ -48,10 +48,10 @@ export function ResultPage() {
         <BackButton to="/home" label="ปิด" />
         <AssessmentIcon id={a.id} icon={a.icon} size={44} />
         <div className="grow" style={{ lineHeight: 1.3 }}>
-          <h1 style={{ fontSize: 19 }}>ผลการประเมิน</h1>
+          <h1 style={{ fontSize: '1.1875rem' }}>ผลการประเมิน</h1>
           <div className="small muted">{a.name} ({a.code})</div>
         </div>
-        <button type="button" className="btn btn-secondary" style={{ minHeight: 44, padding: '0 14px', fontSize: 14, whiteSpace: 'nowrap' }} onClick={() => window.print()} aria-label="บันทึกเป็น PDF หรือพิมพ์">
+        <button type="button" className="btn btn-secondary" style={{ minHeight: 44, padding: '0 14px', fontSize: '0.875rem', whiteSpace: 'nowrap' }} onClick={() => window.print()} aria-label="บันทึกเป็น PDF หรือพิมพ์">
           <Icon name="download" size={16} strokeWidth={2.2} />PDF
         </button>
       </header>
@@ -62,12 +62,12 @@ export function ResultPage() {
         <div className="row" style={{ alignItems: 'flex-end', gap: 4 }}>
           <div className="grow stack" style={{ gap: 8, paddingBottom: 8 }}>
             <div style={{ fontFamily: 'var(--font-head)', lineHeight: 1, color: 'var(--lav-600)' }} aria-label={`คะแนน ${result.score} จาก ${result.max}`}>
-              <span style={{ fontSize: 60, fontWeight: 600 }}>{result.score}</span>
-              <span style={{ fontSize: 22, color: 'var(--heading)' }}> / {result.max}</span>
+              <span style={{ fontSize: '3.75rem', fontWeight: 600 }}>{result.score}</span>
+              <span style={{ fontSize: '1.375rem', color: 'var(--heading)' }}> / {result.max}</span>
             </div>
             <div className="small muted" style={{ marginTop: -4 }}>คะแนน</div>
-            <span className="chip" style={{ alignSelf: 'flex-start', fontSize: 15, padding: '6px 14px', background: chip.bg, color: chip.fg }}>{band.label}</span>
-            <span className="caption muted" style={{ fontSize: 12.5 }}>
+            <span className="chip" style={{ alignSelf: 'flex-start', fontSize: '0.9375rem', padding: '6px 14px', background: chip.bg, color: chip.fg }}>{band.label}</span>
+            <span className="caption muted" style={{ fontSize: '0.7813rem' }}>
               {a.direction === 'higher-better' ? 'คะแนนสูง = ดี' : 'คะแนนต่ำ = ดี'} · {thaiDate(result.createdAt)}
             </span>
           </div>
@@ -86,7 +86,7 @@ export function ResultPage() {
             <span className="band-marker" style={{ left: `${marker}%` }} />
           </div>
         </div>
-        <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '6px 12px', fontSize: 13 }}>
+        <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '6px 12px', fontSize: '0.8125rem' }}>
           {bands.map((b, i) => (
             <li key={i} className="row" style={{ gap: 6, fontWeight: b === band ? 600 : 400, color: b === band ? LEVEL_COLORS[b.level] : 'var(--muted)' }}>
               <span style={{ width: 10, height: 10, borderRadius: 3, background: LEVEL_FILLS[b.level], flexShrink: 0 }} />
@@ -113,7 +113,7 @@ export function ResultPage() {
         <span className="icon-circle" style={{ width: 40, height: 40, background: 'var(--lav-50)', color: 'var(--lav-600)' }}><Icon name="file" size={20} /></span>
         <div>
           <h2 className="h2" style={{ marginBottom: 4 }}>สรุปผล</h2>
-          <p style={{ margin: 0, fontSize: 15, lineHeight: 1.65 }}>{band.summary}</p>
+          <p style={{ margin: 0, fontSize: '0.9375rem', lineHeight: 1.65 }}>{band.summary}</p>
         </div>
       </section>
 
@@ -123,7 +123,7 @@ export function ResultPage() {
             <span className="icon-circle" style={{ width: 40, height: 40, background: 'var(--butter-50)', color: 'var(--butter-700)' }}><Icon name="bulb" size={20} /></span>
             <h2 className="h2">คำแนะนำ</h2>
           </div>
-          <ul className="stack" style={{ listStyle: 'none', margin: 0, padding: 0, fontSize: 15, gap: 10 }}>
+          <ul className="stack" style={{ listStyle: 'none', margin: 0, padding: 0, fontSize: '0.9375rem', gap: 10 }}>
             {band.advice.map((t) => (
               <li key={t} className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
                 <span className="icon-circle" style={{ width: 24, height: 24, background: '#2E9E62', marginTop: 1 }}><Icon name="check" size={14} strokeWidth={3} /></span>

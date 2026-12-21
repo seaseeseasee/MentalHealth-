@@ -57,14 +57,14 @@ export function Reports() {
         <div className="a-report-head">
           <div>
             <div className="a-muted small print-only">MindEase · ระบบประเมินสุขภาพจิตเบื้องต้น</div>
-            <h2 style={{ fontSize: 22 }}>{report.title}</h2>
+            <h2 style={{ fontSize: '1.375rem' }}>{report.title}</h2>
             <div className="a-sub">วันที่จัดทำ: {created} · ช่วงเวลาที่วิเคราะห์: {label}</div>
           </div>
           <div className="row no-print" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <a className="btn btn-secondary" style={{ minHeight: 44, fontSize: 15 }} href={adminApi.csvUrl(type, range)} download>
+            <a className="btn btn-secondary" style={{ minHeight: 44, fontSize: '0.9375rem' }} href={adminApi.csvUrl(type, range)} download>
               <Icon name="download" size={18} />Excel / CSV
             </a>
-            <button type="button" className="btn btn-primary" style={{ minHeight: 44, fontSize: 15 }} onClick={print}>
+            <button type="button" className="btn btn-primary" style={{ minHeight: 44, fontSize: '0.9375rem' }} onClick={print}>
               <Icon name="printer" size={18} />พิมพ์ / PDF
             </button>
           </div>

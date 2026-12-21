@@ -141,7 +141,7 @@ export function Questionnaire() {
       <section className="card card-lg" style={{ padding: '16px 18px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <header className="row" style={{ gap: 6 }}>
           <BackButton to={`/assessments/${a.id}`} label="ออกจากแบบประเมิน (คำตอบถูกบันทึกไว้)" />
-          <h1 className="grow" style={{ fontSize: 17 }}>{a.name} ({a.code})</h1>
+          <h1 className="grow" style={{ fontSize: '1.0625rem' }}>{a.name} ({a.code})</h1>
           <span className="small muted" style={{ whiteSpace: 'nowrap' }}>{onSexStep ? 'เริ่มต้น' : `${index + 1} / ${total}`}</span>
         </header>
         <div className="progress" role="progressbar" aria-label="ความคืบหน้า" aria-valuemin={0} aria-valuemax={total} aria-valuenow={onSexStep ? 0 : index + 1}>
@@ -150,7 +150,7 @@ export function Questionnaire() {
         <div className="small muted" style={{ marginTop: 4 }}>
           {onSexStep ? 'ข้อมูลเบื้องต้น' : `ข้อ ${index + 1} / ${total} · ${a.prompt}`}
         </div>
-        <h2 id="qtext" style={{ fontSize: 23, lineHeight: 1.45, margin: '0 0 4px', color: 'var(--ink)' }}>{questionText}</h2>
+        <h2 id="qtext" style={{ fontSize: '1.4375rem', lineHeight: 1.45, margin: '0 0 4px', color: 'var(--ink)' }}>{questionText}</h2>
         <div role="radiogroup" aria-labelledby="qtext" className="stack" style={{ gap: 10 }}>
           {options.map((o, i) => {
             const selected = current === o.value;

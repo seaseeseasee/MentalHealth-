@@ -41,7 +41,7 @@ export function AssessmentCards({ disabled = [], eyebrow = 'เลือกแ�
               <span className="tcard-meta">
                 <span><Icon name="tests" size={16} />{a.items.length} ข้อ</span>
                 <span><Icon name="clock" size={16} />{a.minutes} นาที</span>
-                {a.status === 'draft' && <span className="chip level-mild" style={{ fontSize: 12, padding: '2px 8px' }}>ฉบับทดลอง</span>}
+                {a.status === 'draft' && <span className="chip level-mild" style={{ fontSize: '0.75rem', padding: '2px 8px' }}>ฉบับทดลอง</span>}
                 <span className="tcard-go"><Icon name="arrow" size={18} strokeWidth={2.4} /></span>
               </span>
             </Link>

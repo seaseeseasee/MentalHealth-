@@ -34,7 +34,7 @@ function NameCard() {
           <span className="sr-only">ชื่อที่ต้องการให้เรียก</span>
           <input id="preferred-name" autoComplete="off" maxLength={40} value={draft} onChange={(e) => setDraft(e.target.value)} />
         </label>
-        <button className="btn btn-primary" style={{ minHeight: 44, fontSize: 15 }} disabled={!draft.trim()}>บันทึกชื่อ</button>
+        <button className="btn btn-primary" style={{ minHeight: 44, fontSize: '0.9375rem' }} disabled={!draft.trim()}>บันทึกชื่อ</button>
       </form>
     </section>
   );

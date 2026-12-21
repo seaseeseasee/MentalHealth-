@@ -97,7 +97,7 @@ export function Start() {
       <main className="auth-main">
         <div className="auth-card">
           <Link to="/welcome" className="auth-back"><Icon name="back" size={18} />ดูหน้าแรก</Link>
-          <h1 className="h1" style={{ fontSize: 26 }}>เริ่มใช้งาน</h1>
+          <h1 className="h1" style={{ fontSize: '1.625rem' }}>เริ่มใช้งาน</h1>
           <p className="muted small" style={{ margin: '4px 0 10px' }}>ขั้นที่ {step + 1} จาก {STEPS.length} · {STEPS[step]}</p>
           <div className="progress" role="progressbar" aria-label="ความคืบหน้า" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} style={{ marginBottom: 18 }}>
             <div style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
@@ -115,7 +115,7 @@ export function Start() {
             {step === 2 && <Choices group="gender" legend="เพศ" options={GENDERS} value={gender} onChange={setGender} />}
             {step === 3 && (
               <>
-                <dl className="card" style={{ margin: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 14px', fontSize: 15 }}>
+                <dl className="card" style={{ margin: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 14px', fontSize: '0.9375rem' }}>
                   <dt className="muted">ชื่อที่ให้เรียก</dt><dd style={{ margin: 0 }}>{name.trim()}</dd>
                   <dt className="muted">ช่วงอายุ</dt><dd style={{ margin: 0 }}>{AGE_RANGES.find((a) => a.id === ageRange)?.label}</dd>
                   <dt className="muted">เพศ</dt><dd style={{ margin: 0 }}>{GENDERS.find((g) => g.id === gender)?.label}</dd>

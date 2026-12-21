@@ -49,8 +49,8 @@ export function AssessmentDetail() {
               <span className="tcard-icon" style={{ width: 64, height: 64, borderRadius: 20, background: acc.c, boxShadow: `0 10px 22px ${acc.c}47` }}><Icon name={a.icon} size={32} /></span>
               <span className="tcard-code">{a.code}</span>
             </div>
-            <h1 style={{ position: 'relative', fontSize: 26, margin: '14px 0 6px' }}>{a.name}</h1>
-            <p style={{ position: 'relative', margin: 0, fontSize: 15, lineHeight: 1.65, color: 'var(--muted)' }}>{a.intro}</p>
+            <h1 style={{ position: 'relative', fontSize: '1.625rem', margin: '14px 0 6px' }}>{a.name}</h1>
+            <p style={{ position: 'relative', margin: 0, fontSize: '0.9375rem', lineHeight: 1.65, color: 'var(--muted)' }}>{a.intro}</p>
             <div className="detail-stats">
               <div><Icon name="tests" size={18} /><b>{a.items.length} ข้อ</b><span>คำถาม</span></div>
               <div><Icon name="clock" size={18} /><b>~{a.minutes} นาที</b><span>เวลาโดยประมาณ</span></div>
@@ -65,7 +65,7 @@ export function AssessmentDetail() {
 
           <section className="card">
             <h2 className="h2" style={{ marginBottom: 6 }}>วิธีตอบ</h2>
-            <p style={{ margin: '0 0 12px', fontSize: 15, lineHeight: 1.65 }}><strong>{a.prompt}</strong> แล้วเลือกคำตอบที่ตรงกับตัวคุณมากที่สุด</p>
+            <p style={{ margin: '0 0 12px', fontSize: '0.9375rem', lineHeight: 1.65 }}><strong>{a.prompt}</strong> แล้วเลือกคำตอบที่ตรงกับตัวคุณมากที่สุด</p>
             {a.scale.length > 0 ? (
               <div className="detail-scale">
                 {a.scale.map((o, i) => (
@@ -102,7 +102,7 @@ export function AssessmentDetail() {
         <aside className="detail-side">
           <section className="card stack" style={{ gap: 12 }}>
             <h2 className="h2">ก่อนเริ่ม อยากให้รู้ว่า</h2>
-            <ul className="stack" style={{ listStyle: 'none', margin: 0, padding: 0, fontSize: 14, lineHeight: 1.55, gap: 10 }}>
+            <ul className="stack" style={{ listStyle: 'none', margin: 0, padding: 0, fontSize: '0.875rem', lineHeight: 1.55, gap: 10 }}>
               {['ไม่มีคำตอบถูกหรือผิด ตอบตามความรู้สึกจริงได้เลย', 'พักกลางคันได้ ระบบจะจำคำตอบไว้ในเครื่องนี้', 'ผลใช้คัดกรองเบื้องต้น ไม่ใช่การวินิจฉัยโรค'].map((t) => (
                 <li key={t} className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
                   <span className="icon-circle" style={{ width: 22, height: 22, background: '#2E9E62', marginTop: 1 }}><Icon name="check" size={13} strokeWidth={3} /></span>{t}

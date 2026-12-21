@@ -107,10 +107,10 @@ export function HelpLineCard() {
     <a href="tel:1323" className="list-link tint-mint" style={{ boxShadow: 'none', borderRadius: 20, padding: '12px 14px' }}>
       <span className="icon-btn ink-mint" style={{ border: 0 }}><Icon name="phone" /></span>
       <span className="grow">
-        <span style={{ display: 'block', fontFamily: 'var(--font-head)', fontSize: 15 }}>อยากคุยกับผู้เชี่ยวชาญ</span>
-        <span className="caption" style={{ display: 'block', color: '#2F5A48', fontSize: 13 }}>สายด่วนสุขภาพจิต 1323 · ฟรี 24 ชม.</span>
+        <span style={{ display: 'block', fontFamily: 'var(--font-head)', fontSize: '0.9375rem' }}>อยากคุยกับผู้เชี่ยวชาญ</span>
+        <span className="caption" style={{ display: 'block', color: '#2F5A48', fontSize: '0.8125rem' }}>สายด่วนสุขภาพจิต 1323 · ฟรี 24 ชม.</span>
       </span>
-      <span className="chip" style={{ background: 'var(--mint-700)', color: '#fff', padding: '8px 14px', fontSize: 14 }}>โทร</span>
+      <span className="chip" style={{ background: 'var(--mint-700)', color: '#fff', padding: '8px 14px', fontSize: '0.875rem' }}>โทร</span>
     </a>
   );
 }
@@ -145,8 +145,8 @@ export function ScoreGauge({ score, max, level, size = 136 }: { score: number; m
           strokeDasharray={`${dash} ${c}`} transform="rotate(-90 70 70)" />
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }} aria-hidden="true">
-        <span style={{ fontFamily: 'var(--font-head)', fontWeight: 500, fontSize: 38, lineHeight: 1 }}>{score}</span>
-        <span style={{ fontSize: 13 }} className="muted">จาก {max} คะแนน</span>
+        <span style={{ fontFamily: 'var(--font-head)', fontWeight: 500, fontSize: '2.375rem', lineHeight: 1 }}>{score}</span>
+        <span style={{ fontSize: '0.8125rem' }} className="muted">จาก {max} คะแนน</span>
       </div>
     </div>
   );
@@ -166,7 +166,7 @@ export function BandScale({ bands, current }: { bands: Band[]; current: Band }) 
               outline: active ? '2px solid #0F3E8A' : undefined,
               outlineOffset: 1
             }} />
-            <div style={{ fontSize: 12, textAlign: 'center', marginTop: 4, fontWeight: active ? 600 : 400 }} className={active ? undefined : 'muted'}>
+            <div style={{ fontSize: '0.75rem', textAlign: 'center', marginTop: 4, fontWeight: active ? 600 : 400 }} className={active ? undefined : 'muted'}>
               {b.min}–{b.max}
             </div>
           </div>
