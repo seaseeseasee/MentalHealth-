@@ -1,27 +1,21 @@
+import { db } from './database.ts';
 // Regressions found by the second security review.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
-import { join } from 'node:path';
-import { ADMIN_PASSWORD, ANALYST_PASSWORD, Browser, removeDir, startServer, tempDir, type Server } from './helpers.ts';
+import { ADMIN_PASSWORD, ANALYST_PASSWORD, Browser, startServer, type Server } from './helpers.ts';
 
-const dir = tempDir('mindease-hardening-');
-const DB_PATH = join(dir, 'test.db');
 let server: Server;
 
 before(async () => {
   // A small heap, so a runaway loop fails the test quickly instead of using all the memory.
-  server = await startServer({ DB_PATH, ADMIN_PASSWORD, ANALYST_PASSWORD, NODE_OPTIONS: '--max-old-space-size=96' });
+  server = await startServer({ ADMIN_PASSWORD, ANALYST_PASSWORD, NODE_OPTIONS: '--max-old-space-size=96' });
 });
 after(async () => {
   await server.stop();
-  removeDir(dir);
 });
 
-const count = (table: string) => {
-  const db = new DatabaseSync(DB_PATH, { readOnly: true });
-  const n = (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
-  db.close();
+const count = async (table: string) => {
+  const n = (await db.get(`SELECT COUNT(*) AS n FROM ${table}`) as { n: number }).n;
   return n;
 };
 
@@ -43,13 +37,13 @@ test('dates outside 2000-2100 are refused and the server stays up', { timeout: 3
 test('registering again with the same session adds no usage rows and is limited', async () => {
   const user = new Browser(server.base);
   assert.equal((await user.register()).status, 201);
-  const rows = count('usage_events');
-  const users = count('users');
+  const rows = await count('usage_events');
+  const users = await count('users');
   const statuses: number[] = [];
   for (let i = 0; i < 40; i++) statuses.push((await user.register('30_39', 'male')).status);
   assert.deepEqual(statuses, [...Array(30).fill(200), ...Array(10).fill(429)]);
-  assert.equal(count('usage_events'), rows);
-  assert.equal(count('users'), users);
+  assert.equal(await count('usage_events'), rows);
+  assert.equal(await count('users'), users);
 });
 
 test('avatar keys inherited from Object are refused', async () => {

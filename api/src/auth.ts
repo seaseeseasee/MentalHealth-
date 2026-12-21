@@ -11,31 +11,29 @@ export const MIN_STAFF_PASSWORD = 12;
 
 export type StaffRole = 'admin' | 'analyst';
 
-export function createSession(userId: number): string {
+export async function createSession(userId: number, tx = db): Promise<string> {
   const token = randomToken();
-  db.prepare(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, datetime('now', ?))`)
-    .run(sha256(token), userId, `+${SESSION_DAYS} days`);
+  await tx.run(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, UTC_TIMESTAMP() + INTERVAL ? DAY)`, sha256(token), userId, SESSION_DAYS);
   return token;
 }
 
 /** Keeps an active user signed in: expiry is counted from the last use. */
-export function renewSession(token: string): void {
-  db.prepare(`UPDATE sessions SET expires_at = datetime('now', ?) WHERE token_hash = ?`).run(`+${SESSION_DAYS} days`, sha256(token));
+export async function renewSession(token: string): Promise<void> {
+  await db.run(`UPDATE sessions SET expires_at = UTC_TIMESTAMP() + INTERVAL ? DAY WHERE token_hash = ?`, SESSION_DAYS, sha256(token));
 }
 
-export function destroySession(token: string): void {
-  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
+export async function destroySession(token: string): Promise<void> {
+  await db.run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
 }
 
 /**
  * The user behind a session. `registered` is false for a cookie issued by the account-based version: it proves
  * who owns that history, but age range and gender have not been chosen yet.
  */
-export function visitorForToken(token: string | undefined): { id: number; registered: boolean; gender: string } | null {
+export async function visitorForToken(token: string | undefined): Promise<{ id: number; registered: boolean; gender: string } | null> {
   if (!token) return null;
-  const row = db.prepare(`SELECT u.id, u.age_range, u.gender FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token_hash = ? AND s.expires_at > datetime('now') AND u.legacy_staff = 0`)
-    .get(sha256(token)) as { id: number; age_range: string | null; gender: string | null } | undefined;
+  const row = await db.get(`SELECT u.id, u.age_range, u.gender FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP() AND u.legacy_staff = 0`, sha256(token)) as { id: number; age_range: string | null; gender: string | null } | undefined;
   return row ? { id: row.id, registered: row.age_range !== null && row.gender !== null, gender: row.gender ?? '' } : null;
 }
 
@@ -64,21 +62,19 @@ export function staffRoleFor(password: unknown): StaffRole | null {
   return null;
 }
 
-export function createStaffSession(role: StaffRole): string {
+export async function createStaffSession(role: StaffRole): Promise<string> {
   const token = randomToken();
-  db.prepare(`INSERT INTO admin_sessions (token_hash, role, expires_at) VALUES (?, ?, datetime('now', ?))`)
-    .run(sha256(token), role, `+${ADMIN_HOURS} hours`);
+  await db.run(`INSERT INTO admin_sessions (token_hash, role, expires_at) VALUES (?, ?, UTC_TIMESTAMP() + INTERVAL ? HOUR)`, sha256(token), role, ADMIN_HOURS);
   return token;
 }
 
-export function destroyStaffSession(token: string): void {
-  db.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').run(sha256(token));
+export async function destroyStaffSession(token: string): Promise<void> {
+  await db.run('DELETE FROM admin_sessions WHERE token_hash = ?', sha256(token));
 }
 
-export function staffForToken(token: string | undefined): { role: StaffRole } | null {
+export async function staffForToken(token: string | undefined): Promise<{ role: StaffRole } | null> {
   if (!token) return null;
-  const row = db.prepare(`SELECT role FROM admin_sessions WHERE token_hash = ? AND expires_at > datetime('now')`)
-    .get(sha256(token)) as { role: StaffRole } | undefined;
+  const row = await db.get(`SELECT role FROM admin_sessions WHERE token_hash = ? AND expires_at > UTC_TIMESTAMP()`, sha256(token)) as { role: StaffRole } | undefined;
   return row ? { role: row.role } : null;
 }
 

@@ -1,21 +1,19 @@
+import './database.ts';
 // The dashboard API driven through real requests and cookies.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
-import { ADMIN_PASSWORD, Browser, removeDir, startServer, tempDir, type Server } from './helpers.ts';
+import { ADMIN_PASSWORD, Browser, startServer, type Server } from './helpers.ts';
 
-const dir = tempDir('mindease-dash-http-');
 let server: Server;
 let admin: Browser;
 
 before(async () => {
-  server = await startServer({ DB_PATH: join(dir, 'test.db'), ADMIN_PASSWORD });
+  server = await startServer({ ADMIN_PASSWORD });
   admin = new Browser(server.base);
   await admin.adminLogin();
 });
 after(async () => {
   await server.stop();
-  removeDir(dir);
 });
 
 const thai = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);

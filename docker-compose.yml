@@ -7,16 +7,18 @@ services:
       dockerfile: api/Dockerfile
     environment:
       NODE_ENV: production
-      DB_PATH: /data/mindease.db
+      DB_HOST: ${DB_HOST:?required}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_USER: ${DB_USER:?required}
+      DB_PASSWORD: ${DB_PASSWORD:?required}
+      DB_NAME: ${DB_NAME:?required}
+      DB_CONNECTION_LIMIT: ${DB_CONNECTION_LIMIT:-10}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       # Dashboard passwords (at least 12 characters). ANALYST_PASSWORD gives read-only access.
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ANALYST_PASSWORD: ${ANALYST_PASSWORD:-}
       # Days to keep individual visit and usage rows before only monthly totals remain (minimum 90).
       ANALYTICS_RETENTION_DAYS: ${ANALYTICS_RETENTION_DAYS:-400}
-    volumes:
-      - mindease-data:/data
-    # Only the data volume is writable.
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -55,6 +57,3 @@ services:
       timeout: 5s
       retries: 3
     restart: unless-stopped
-
-volumes:
-  mindease-data:

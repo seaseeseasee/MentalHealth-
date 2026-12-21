@@ -45,13 +45,7 @@
 
 ค่าที่ยอมรับ: ช่วงอายุ `under_20, 20_29, 30_39, 40_49, 50_59, 60_plus` · เพศ `male, female, other, prefer_not_to_say`
 
-### Migration (`api/src/schema.ts`)
-
-1. API ปฏิเสธการเริ่มเมื่อพบฐานข้อมูลเดิมที่มีข้อมูล
-2. `migrate.ts migrate` สำรองด้วย `VACUUM INTO` แล้วทำทั้งหมดใน transaction เดียว
-3. สร้าง `users` ใหม่ (SQLite ลบคอลัมน์ UNIQUE ตรงๆ ไม่ได้ จึงคัดลอกทุกแถวไปตารางใหม่แล้วสลับ) คง id เดิมและลำดับ AUTOINCREMENT
-4. ยกเลิกทั้งหมดถ้าจำนวนแถวของ users, sessions, results, moods, assessment_attempts, usage_events เปลี่ยน หรือ foreign key เสีย
-5. ย้อนกลับ: `migrate.ts restore <ไฟล์สำรอง> --confirm`
+ใช้ [MariaDB schema](../database/schema.sql) สำหรับฐานใหม่ ตาราง legacy ทั้งสองเริ่มว่าง ดูวิธีติดตั้งใน [README](../README.md)
 
 ## 3. API
 

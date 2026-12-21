@@ -1,14 +1,15 @@
+import 'express-async-errors';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { randomUUID } from 'node:crypto';
-import { db } from './db.ts';
+import { db, transaction, closePool } from './db.ts';
 import {
   SESSION_COOKIE, SESSION_DAYS, createSession, renewSession, destroySession, visitorForToken, isLimited, countAttempt, checkStaffSettings
 } from './auth.ts';
 import { getAssessment, validateAnswers, scoreAssessment, ASSESSMENTS } from '../../shared/assessments.ts';
 import { isAgeRange, isGender } from '../../shared/profile.ts';
 import { adminRouter } from './admin.ts';
-import { isAssessmentEnabled, recordVisit } from './analytics.ts';
+import { enabledMap, isAssessmentEnabled, recordVisit } from './analytics.ts';
 import { isOpenVisit, purgeAnalytics, touchVisit, VISIT_IDLE_MINUTES } from './dashboard.ts';
 import { randomToken, sha256 } from './password.ts';
 
@@ -141,21 +142,21 @@ function limitPerUser(name: string, max: number) {
 }
 
 /** Records the page view. Returns false when a new visit was refused because of the cap. */
-function countVisit(req: express.Request, res: express.Response, registered: boolean): boolean {
-  if (!isOpenVisit(req.cookies?.[VISIT_COOKIE])) {
+async function countVisit(req: express.Request, res: express.Response, registered: boolean): Promise<boolean> {
+  if (!await isOpenVisit(req.cookies?.[VISIT_COOKIE])) {
     const key = `visit:${req.ip}`;
     if (isLimited(key, NEW_VISITS_PER_ADDRESS)) return false;
     countAttempt(key);
   }
   const visitorKey = browserKey(req, res);
-  const token = touchVisit({ token: req.cookies?.[VISIT_COOKIE], visitorKey, registered });
+  const token = await touchVisit({ token: req.cookies?.[VISIT_COOKIE], visitorKey, registered });
   setCookie(res, VISIT_COOKIE, token, VISIT_IDLE_MINUTES * 60_000);
   return true;
 }
 
 /** Server-side gate: a valid session of a registered user. Nothing the client sends identifies the user. */
-function requireProfile(req: any, res: any, next: any) {
-  const visitor = visitorForToken(req.cookies?.[SESSION_COOKIE]);
+async function requireProfile(req: any, res: any, next: any) {
+  const visitor = await visitorForToken(req.cookies?.[SESSION_COOKIE]);
   if (!visitor?.registered) return res.status(401).json({ error: 'กรุณากรอกข้อมูลก่อนเริ่มใช้งาน' });
   req.userId = visitor.id;
   req.gender = visitor.gender;
@@ -178,185 +179,197 @@ function validProfile(req: any, res: any, next: any) {
   next();
 }
 
-const getUser = (id: number) => db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
-const setDemographics = (id: number, ageRange: string, gender: string) =>
-  db.prepare(`UPDATE users SET age_range = ?, gender = ?, updated_at = datetime('now') WHERE id = ?`).run(ageRange, gender, id);
+const getUser = async (id: number) => await db.get('SELECT * FROM users WHERE id = ?', id) as UserRow | undefined;
+const setDemographics = async (id: number, ageRange: string, gender: string) =>
+  await db.run(`UPDATE users SET age_range = ?, gender = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?`, ageRange, gender, id);
 
-app.get('/api/health', (_req, res) => res.json({ ok: true }));
+app.get('/api/health', async (_req, res) => {
+  const ready = await db.get("SELECT value FROM app_settings WHERE app_settings.key = 'stats_started_at'");
+  if (!ready) return res.status(503).json({ ok: false });
+  res.json({ ok: true });
+});
 
 // ---- Visits (registered or not) ----
 /** Called by the web app on load and on every page change. A refresh stays inside the same visit. */
-app.post('/api/visits', only(), (req, res) => {
-  if (!countVisit(req, res, visitorForToken(req.cookies?.[SESSION_COOKIE])?.registered === true)) {
+app.post('/api/visits', only(), async (req, res) => {
+  if (!await countVisit(req, res, (await visitorForToken(req.cookies?.[SESSION_COOKIE]))?.registered === true)) {
     return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
   }
   res.json({ ok: true });
 });
 
 // ---- Anonymous registration ----
-app.get('/api/auth/me', (req, res) => {
+app.get('/api/auth/me', async (req, res) => {
   const token = req.cookies?.[SESSION_COOKIE];
-  const visitor = visitorForToken(token);
+  const visitor = await visitorForToken(token);
   if (!visitor?.registered) return res.status(401).json({ error: 'ยังไม่ได้ลงทะเบียน' });
-  recordVisit(visitor.id, req.get('user-agent'), 'visit');
-  renewSession(token);
+  await recordVisit(visitor.id, req.get('user-agent'), 'visit');
+  await renewSession(token);
   setSessionCookie(res, token);
-  res.json({ user: publicUser(getUser(visitor.id)!) });
+  res.json({ user: publicUser((await getUser(visitor.id))!) });
 });
 
 /** Only age range and gender ever reach the server. */
-app.post('/api/auth/register', only('ageRange', 'gender'), validProfile, (req, res) => {
+app.post('/api/auth/register', only('ageRange', 'gender'), validProfile, async (req, res) => {
   const { ageRange, gender } = req.body;
   // A valid session (also one from the old sign-in) proves this browser owns that history; anyone else starts empty.
-  const existing = visitorForToken(req.cookies?.[SESSION_COOKIE]);
+  const existing = await visitorForToken(req.cookies?.[SESSION_COOKIE]);
   let userId: number;
   if (existing) {
     userId = existing.id;
     const limitKey = `restart:${userId}`;
     if (isLimited(limitKey, REREGISTRATIONS_PER_USER)) return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
     countAttempt(limitKey);
-    setDemographics(userId, ageRange, gender);
+    await setDemographics(userId, ageRange, gender);
   } else {
     const limitKey = `start:${req.ip}`;
     if (isLimited(limitKey, 100)) return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
     countAttempt(limitKey);
-    userId = Number(db.prepare(`INSERT INTO users (public_id, avatar, consent_at, age_range, gender) VALUES (?, ?, datetime('now'), ?, ?)`)
-      .run(randomUUID(), JSON.stringify(DEFAULT_AVATAR), ageRange, gender).lastInsertRowid);
-    setSessionCookie(res, createSession(userId));
+    const session = await transaction(async (db) => {
+      const id = Number((await db.run(`INSERT INTO users (public_id, avatar, consent_at, age_range, gender) VALUES (?, ?, UTC_TIMESTAMP(), ?, ?)`, randomUUID(), JSON.stringify(DEFAULT_AVATAR), ageRange, gender)).insertId);
+      return { id, token: await createSession(id, db) };
+    });
+    userId = session.id;
+    setSessionCookie(res, session.token);
   }
-  countVisit(req, res, true);
+  await countVisit(req, res, true);
   // Sending the form again is not another sign-in: it is counted like a page view (once per 30 minutes).
-  recordVisit(userId, req.get('user-agent'), existing?.registered ? 'visit' : 'login');
-  res.status(existing?.registered ? 200 : 201).json({ user: publicUser(getUser(userId)!) });
+  await recordVisit(userId, req.get('user-agent'), existing?.registered ? 'visit' : 'login');
+  res.status(existing?.registered ? 200 : 201).json({ user: publicUser((await getUser(userId))!) });
 });
 
 /** Ends this browser's session. The next person to register starts with an empty history. */
-app.post('/api/auth/logout', (req, res) => {
+app.post('/api/auth/logout', async (req, res) => {
   const token = req.cookies?.[SESSION_COOKIE];
-  if (token) destroySession(token);
+  if (token) await destroySession(token);
   res.clearCookie(SESSION_COOKIE, { path: '/' });
   res.json({ ok: true });
 });
 
 // ---- Profile ----
-app.put('/api/profile', requireProfile, only('ageRange', 'gender'), validProfile, (req: any, res) => {
-  setDemographics(req.userId, req.body.ageRange, req.body.gender);
-  res.json({ user: publicUser(getUser(req.userId)!) });
+app.put('/api/profile', requireProfile, only('ageRange', 'gender'), validProfile, async (req: any, res) => {
+  await setDemographics(req.userId, req.body.ageRange, req.body.gender);
+  res.json({ user: publicUser((await getUser(req.userId))!) });
 });
 
-app.put('/api/preferences', requireProfile, only('avatar', 'notifyMood'), (req: any, res) => {
+app.put('/api/preferences', requireProfile, only('avatar', 'notifyMood'), async (req: any, res) => {
   const { avatar, notifyMood } = req.body;
   if (avatar !== undefined && (avatar === null || typeof avatar !== 'object' || Array.isArray(avatar)
       || Object.keys(avatar).some((k) => !Object.hasOwn(DEFAULT_AVATAR, k)))) {
     return res.status(400).json({ error: 'ข้อมูลไม่ถูกต้อง' });
   }
-  const user = getUser(req.userId)!;
+  const user = (await getUser(req.userId))!;
   const nextAvatar = avatar !== undefined ? JSON.stringify(sanitizeAvatar(avatar)) : user.avatar;
   const nextNotify = typeof notifyMood === 'boolean' ? (notifyMood ? 1 : 0) : user.notify_mood;
-  db.prepare(`UPDATE users SET avatar = ?, notify_mood = ?, updated_at = datetime('now') WHERE id = ?`).run(nextAvatar, nextNotify, req.userId);
-  res.json({ user: publicUser(getUser(req.userId)!) });
+  await db.run(`UPDATE users SET avatar = ?, notify_mood = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?`, nextAvatar, nextNotify, req.userId);
+  res.json({ user: publicUser((await getUser(req.userId))!) });
 });
 
-app.get('/api/me/export', requireProfile, (req: any, res) => {
-  const user = publicUser(getUser(req.userId)!);
-  const results = (db.prepare('SELECT * FROM results WHERE user_id = ? ORDER BY created_at').all(req.userId) as ResultRow[]).map(publicResult);
-  const moods = db.prepare('SELECT day, mood FROM moods WHERE user_id = ? ORDER BY day').all(req.userId);
+app.get('/api/me/export', requireProfile, async (req: any, res) => {
+  const user = publicUser((await getUser(req.userId))!);
+  const results = (await db.all('SELECT * FROM results WHERE user_id = ? ORDER BY created_at', req.userId) as ResultRow[]).map(publicResult);
+  const moods = await db.all('SELECT day, mood FROM moods WHERE user_id = ? ORDER BY day', req.userId);
   res.setHeader('Content-Disposition', 'attachment; filename="mindease-data.json"');
   res.json({ exportedAt: new Date().toISOString(), user, results, moods });
 });
 
-app.delete('/api/me', requireProfile, (req: any, res) => {
-  db.prepare('DELETE FROM users WHERE id = ? AND legacy_staff = 0').run(req.userId);
+app.delete('/api/me', requireProfile, async (req: any, res) => {
+  await db.run('DELETE FROM users WHERE id = ? AND legacy_staff = 0', req.userId);
   res.clearCookie(SESSION_COOKIE, { path: '/' });
   res.clearCookie(BROWSER_COOKIE, { path: '/' });
   res.json({ ok: true });
 });
 
 // ---- Results ----
-app.post('/api/results', requireProfile, limitPerUser('result', RESULTS_PER_USER), only('assessmentId', 'answers', 'sex', 'attemptId'), (req: any, res) => {
+app.post('/api/results', requireProfile, limitPerUser('result', RESULTS_PER_USER), only('assessmentId', 'answers', 'sex', 'attemptId'), async (req: any, res) => {
   const { assessmentId, answers, sex } = req.body ?? {};
   const assessment = typeof assessmentId === 'string' ? getAssessment(assessmentId) : undefined;
   if (!assessment) return res.status(404).json({ error: 'ไม่พบแบบประเมิน' });
-  if (!isAssessmentEnabled(assessment.id)) return res.status(403).json({ error: 'แบบประเมินนี้ปิดให้บริการชั่วคราว' });
+  if (!await isAssessmentEnabled(assessment.id)) return res.status(403).json({ error: 'แบบประเมินนี้ปิดให้บริการชั่วคราว' });
   const error = validateAnswers(assessment, answers, sex);
   if (error) return res.status(400).json({ error });
   const usedSex = assessment.askSex ? sex : null;
   const r = scoreAssessment(assessment, answers, usedSex);
-  const info = db.prepare(
-    `INSERT INTO results (user_id, assessment_id, answers, sex, score, max_score, level, band_label, crisis, domains, profile_gender)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(req.userId, assessment.id, JSON.stringify(answers), usedSex, r.score, r.max, r.band.level, r.band.label,
-    r.crisis ? 1 : 0, JSON.stringify(r.domains), req.gender);
-  const resultId = Number(info.lastInsertRowid);
-  // Close the matching attempt. Clients that never opened one (older app versions) get a started+completed row,
-  // so "completed" can never exceed "started" in the analytics.
-  const attemptId = Number(req.body?.attemptId);
-  const closed = Number.isInteger(attemptId) && attemptId > 0
-    ? db.prepare(`UPDATE assessment_attempts SET completed_at = datetime('now'), result_id = ?
-        WHERE id = ? AND user_id = ? AND assessment_id = ? AND completed_at IS NULL`).run(resultId, attemptId, req.userId, assessment.id).changes
-    : 0;
-  if (!closed) {
-    db.prepare(`INSERT INTO assessment_attempts (user_id, assessment_id, completed_at, result_id) VALUES (?, ?, datetime('now'), ?)`)
-      .run(req.userId, assessment.id, resultId);
-  }
-  const row = db.prepare('SELECT * FROM results WHERE id = ?').get(resultId) as ResultRow;
+  const row = await transaction(async (db) => {
+    const info = await db.run(`INSERT INTO results (user_id, assessment_id, answers, sex, score, max_score, level, band_label, crisis, domains, profile_gender)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, req.userId, assessment.id, JSON.stringify(answers), usedSex, r.score, r.max, r.band.level, r.band.label,
+      r.crisis ? 1 : 0, JSON.stringify(r.domains), req.gender);
+    const resultId = Number(info.insertId);
+    // Close the matching attempt. Clients that never opened one (older app versions) get a started+completed row,
+    // so "completed" can never exceed "started" in the analytics.
+    const attemptId = Number(req.body?.attemptId);
+    const closed = Number.isInteger(attemptId) && attemptId > 0
+      ? (await db.run(`UPDATE assessment_attempts SET completed_at = UTC_TIMESTAMP(), result_id = ?
+          WHERE id = ? AND user_id = ? AND assessment_id = ? AND completed_at IS NULL`, resultId, attemptId, req.userId, assessment.id)).affectedRows
+      : 0;
+    if (!closed) {
+      await db.run(`INSERT INTO assessment_attempts (user_id, assessment_id, completed_at, result_id) VALUES (?, ?, UTC_TIMESTAMP(), ?)`, req.userId, assessment.id, resultId);
+    }
+    const row = await db.get('SELECT * FROM results WHERE id = ?', resultId) as ResultRow;
+    return row;
+  });
   res.status(201).json({ result: publicResult(row) });
 });
 
-app.get('/api/results', requireProfile, (req: any, res) => {
+app.get('/api/results', requireProfile, async (req: any, res) => {
   const { assessmentId } = req.query;
   const rows = (typeof assessmentId === 'string'
-    ? db.prepare('SELECT * FROM results WHERE user_id = ? AND assessment_id = ? ORDER BY created_at DESC, id DESC').all(req.userId, assessmentId)
-    : db.prepare('SELECT * FROM results WHERE user_id = ? ORDER BY created_at DESC, id DESC').all(req.userId)) as ResultRow[];
+    ? await db.all('SELECT * FROM results WHERE user_id = ? AND assessment_id = ? ORDER BY created_at DESC, id DESC', req.userId, assessmentId)
+    : await db.all('SELECT * FROM results WHERE user_id = ? ORDER BY created_at DESC, id DESC', req.userId)) as ResultRow[];
   res.json({ results: rows.map(publicResult) });
 });
 
-app.get('/api/results/:id', requireProfile, (req: any, res) => {
-  const row = db.prepare('SELECT * FROM results WHERE id = ? AND user_id = ?').get(Number(req.params.id), req.userId) as ResultRow | undefined;
+app.get('/api/results/:id', requireProfile, async (req: any, res) => {
+  const row = await db.get('SELECT * FROM results WHERE id = ? AND user_id = ?', Number(req.params.id), req.userId) as ResultRow | undefined;
   if (!row) return res.status(404).json({ error: 'ไม่พบผลการประเมิน' });
   res.json({ result: publicResult(row) });
 });
 
-app.delete('/api/results/:id', requireProfile, (req: any, res) => {
-  db.prepare('DELETE FROM results WHERE id = ? AND user_id = ?').run(Number(req.params.id), req.userId);
+app.delete('/api/results/:id', requireProfile, async (req: any, res) => {
+  await db.run('DELETE FROM results WHERE id = ? AND user_id = ?', Number(req.params.id), req.userId);
   res.json({ ok: true });
 });
 
 // ---- Attempts (start of a questionnaire; no answers are sent) ----
-app.post('/api/attempts', requireProfile, limitPerUser('attempt', ATTEMPTS_PER_USER), only('assessmentId'), (req: any, res) => {
+app.post('/api/attempts', requireProfile, limitPerUser('attempt', ATTEMPTS_PER_USER), only('assessmentId'), async (req: any, res) => {
   const a = typeof req.body?.assessmentId === 'string' ? getAssessment(req.body.assessmentId) : undefined;
   if (!a) return res.status(404).json({ error: 'ไม่พบแบบประเมิน' });
-  if (!isAssessmentEnabled(a.id)) return res.status(403).json({ error: 'แบบประเมินนี้ปิดให้บริการชั่วคราว' });
+  if (!await isAssessmentEnabled(a.id)) return res.status(403).json({ error: 'แบบประเมินนี้ปิดให้บริการชั่วคราว' });
   // Re-opening the same questionnaire within 24 hours continues the same attempt instead of counting a new one.
-  const open = db.prepare(`SELECT id FROM assessment_attempts WHERE user_id = ? AND assessment_id = ? AND completed_at IS NULL
-      AND started_at >= datetime('now', '-24 hours') ORDER BY started_at DESC LIMIT 1`).get(req.userId, a.id) as { id: number } | undefined;
-  const id = open ? open.id : Number(db.prepare('INSERT INTO assessment_attempts (user_id, assessment_id) VALUES (?, ?)').run(req.userId, a.id).lastInsertRowid);
+  const { open, id } = await transaction(async (db) => {
+    await db.get('SELECT id FROM users WHERE id = ? FOR UPDATE', req.userId);
+    const open = await db.get(`SELECT id FROM assessment_attempts WHERE user_id = ? AND assessment_id = ? AND completed_at IS NULL
+        AND started_at >= UTC_TIMESTAMP() - INTERVAL 24 HOUR ORDER BY started_at DESC LIMIT 1`, req.userId, a.id) as { id: number } | undefined;
+    const id = open ? open.id : Number((await db.run('INSERT INTO assessment_attempts (user_id, assessment_id) VALUES (?, ?)', req.userId, a.id)).insertId);
+    return { open, id };
+  });
   res.status(open ? 200 : 201).json({ attemptId: id });
 });
 
-app.get('/api/assessments/availability', (_req, res) => {
-  res.json({ disabled: ASSESSMENTS.filter((a) => !isAssessmentEnabled(a.id)).map((a) => a.id) });
+app.get('/api/assessments/availability', async (_req, res) => {
+  const enabled = await enabledMap();
+  res.json({ disabled: ASSESSMENTS.filter((a) => !enabled[a.id]).map((a) => a.id) });
 });
 
 // ---- Admin (aggregate analytics; staff roles only) ----
 app.use('/api/admin', adminRouter);
 
 // ---- Mood & stats ----
-app.put('/api/moods/today', requireProfile, only('mood'), (req: any, res) => {
+app.put('/api/moods/today', requireProfile, only('mood'), async (req: any, res) => {
   const mood = req.body?.mood;
   if (!Number.isInteger(mood) || mood < 0 || mood > 4) return res.status(400).json({ error: 'ค่าอารมณ์ไม่ถูกต้อง' });
-  db.prepare(`INSERT INTO moods (user_id, day, mood) VALUES (?, ?, ?)
-              ON CONFLICT(user_id, day) DO UPDATE SET mood = excluded.mood`).run(req.userId, today(), mood);
+  await db.run(`INSERT INTO moods (user_id, day, mood) VALUES (?, ?, ?)
+              ON DUPLICATE KEY UPDATE mood = VALUES(mood)`, req.userId, today(), mood);
   res.json({ day: today(), mood });
 });
 
-app.get('/api/moods', requireProfile, (req: any, res) => {
-  const rows = db.prepare('SELECT day, mood FROM moods WHERE user_id = ? ORDER BY day DESC LIMIT 60').all(req.userId);
+app.get('/api/moods', requireProfile, async (req: any, res) => {
+  const rows = await db.all('SELECT day, mood FROM moods WHERE user_id = ? ORDER BY day DESC LIMIT 60', req.userId);
   res.json({ moods: rows });
 });
 
-function streakFor(userId: number): number {
-  const days = new Set((db.prepare('SELECT day FROM moods WHERE user_id = ? ORDER BY day DESC LIMIT 400').all(userId) as { day: string }[]).map((r) => r.day));
+async function streakFor(userId: number): Promise<number> {
+  const days = new Set((await db.all('SELECT day FROM moods WHERE user_id = ? ORDER BY day DESC LIMIT 400', userId) as { day: string }[]).map((r) => r.day));
   const cursor = new Date(today() + 'T00:00:00Z');
   if (!days.has(today())) cursor.setUTCDate(cursor.getUTCDate() - 1);
   let streak = 0;
@@ -367,19 +380,19 @@ function streakFor(userId: number): number {
   return streak;
 }
 
-app.get('/api/stats', requireProfile, (req: any, res) => {
-  const total = (db.prepare('SELECT COUNT(*) AS n FROM results WHERE user_id = ?').get(req.userId) as { n: number }).n;
-  const latest = db.prepare('SELECT * FROM results WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(req.userId) as ResultRow | undefined;
-  const mood = db.prepare('SELECT mood FROM moods WHERE user_id = ? AND day = ?').get(req.userId, today()) as { mood: number } | undefined;
+app.get('/api/stats', requireProfile, async (req: any, res) => {
+  const total = (await db.get('SELECT COUNT(*) AS n FROM results WHERE user_id = ?', req.userId) as { n: number }).n;
+  const latest = await db.get('SELECT * FROM results WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1', req.userId) as ResultRow | undefined;
+  const mood = await db.get('SELECT mood FROM moods WHERE user_id = ? AND day = ?', req.userId, today()) as { mood: number } | undefined;
   res.json({
     totalResults: total,
-    streak: streakFor(req.userId),
+    streak: await streakFor(req.userId),
     todayMood: mood ? mood.mood : null,
     latest: latest ? publicResult(latest) : null
   });
 });
 
-app.use('/api', (_req, res) => res.status(404).json({ error: 'ไม่พบ' }));
+app.use('/api', async (_req, res) => res.status(404).json({ error: 'ไม่พบ' }));
 
 /**
  * Logs an error without anything a request carried. body-parser attaches the raw request body to its errors
@@ -393,8 +406,7 @@ function logErrorSafely(err: any) {
     console.error('request error', info);
     return;
   }
-  const frames = typeof err?.stack === 'string' ? err.stack.split('\n').slice(1).join('\n') : '';
-  console.error('server error', { ...info, message: err?.message }, frames);
+  console.error('server error', info);
 }
 
 app.use((err: any, _req: any, res: any, _next: any) => {
@@ -403,9 +415,23 @@ app.use((err: any, _req: any, res: any, _next: any) => {
 });
 
 checkStaffSettings();
-db.exec('DELETE FROM admin_sessions'); // a changed password takes effect on restart
-purgeAnalytics();
-setInterval(() => purgeAnalytics(), 86400_000).unref();
+try {
+  const settings = await db.get("SELECT COUNT(*) AS n FROM app_settings WHERE app_settings.key IN ('min_group_size','tracking_started_at','stats_started_at')");
+  if (settings?.n !== 3) throw new Error('Incomplete schema');
+  await db.run('DELETE FROM sessions WHERE expires_at < UTC_TIMESTAMP()');
+  await db.run('DELETE FROM admin_sessions'); // a changed password takes effect on restart
+  await purgeAnalytics();
+} catch (error) {
+  logErrorSafely(error);
+  console.error('Database initialization failed. Check DB configuration and database/schema.sql.');
+  await closePool();
+  process.exit(1);
+}
+setInterval(() => purgeAnalytics().catch(logErrorSafely), 86400_000).unref();
 
 const port = Number(process.env.PORT ?? 3000);
-app.listen(port, () => console.log(`MindEase API listening on :${port}`));
+const server = app.listen(port, () => console.log(`MindEase API listening on :${port}`));
+
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.once(signal, () => server.close(() => { void closePool(); }));
+}

@@ -1,35 +1,25 @@
+import { db } from './database.ts';
 // Anonymous registration: validation, server-side gating, sessions, cookies, CSRF and staff sign-in.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
-import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { ASSESSMENTS, scoreAssessment, optionsFor } from '../../shared/assessments.ts';
-import { ADMIN_PASSWORD, ANALYST_PASSWORD, Browser, removeDir, startServer, tempDir, type Server } from './helpers.ts';
+import { ADMIN_PASSWORD, ANALYST_PASSWORD, Browser, startServer, type Server } from './helpers.ts';
 
-const dir = tempDir('mindease-access-');
-const DB_PATH = join(dir, 'test.db');
 let server: Server;
 
 before(async () => {
-  server = await startServer({ DB_PATH, ADMIN_PASSWORD, ANALYST_PASSWORD });
+  server = await startServer({ ADMIN_PASSWORD, ANALYST_PASSWORD });
 });
 after(async () => {
   await server.stop();
-  removeDir(dir);
 });
 
 const ST5 = [1, 1, 1, 1, 1];
-const sql = (q: string, ...params: string[]) => {
-  const db = new DatabaseSync(DB_PATH);
-  db.exec('PRAGMA busy_timeout = 5000');
-  const rows = db.prepare(q).all(...params).map((r) => ({ ...r })) as any[];
-  db.close();
-  return rows;
-};
 
-test('the users table stores no name, e-mail, username or birth date', () => {
-  const columns = sql('PRAGMA table_info(users)').map((c) => c.name);
+
+test('the users table stores no name, e-mail, username or birth date', async () => {
+  const columns = (await db.all("SELECT COLUMN_NAME AS name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' ORDER BY ORDINAL_POSITION")).map((c) => c.name);
   assert.deepEqual(columns, ['id', 'public_id', 'age_range', 'gender', 'sex', 'avatar', 'notify_mood', 'consent_at', 'created_at', 'updated_at', 'legacy_staff']);
 });
 
@@ -84,8 +74,11 @@ test('anything else is rejected, never stored and never logged', async () => {
   assert.equal((await b.call('PUT', '/moods/today', { mood: 1, email: MARK })).status, 400);
   assert.equal((await b.call('POST', '/visits', { name: MARK })).status, 400);
 
-  const tables = sql(`SELECT name FROM sqlite_master WHERE type = 'table'`);
-  assert.ok(!tables.map((t) => JSON.stringify(sql(`SELECT * FROM "${t.name}"`))).join('').includes(MARK));
+  const tables = await db.all('SELECT TABLE_NAME AS name FROM information_schema.tables WHERE table_schema = DATABASE()');
+  for (const t of tables) {
+    assert.match(String(t.name), /^\w+$/);
+    assert.ok(!JSON.stringify(await db.all('SELECT * FROM ' + t.name)).includes(MARK));
+  }
   assert.ok(!server.output().includes(MARK));
 });
 
@@ -113,7 +106,7 @@ test('session cookies are HttpOnly and SameSite; logout and expiry close access'
   assert.ok(!cookie.includes(user.id), 'the cookie is a separate random token');
   const token = b.jar.get('me_session')!;
 
-  sql(`UPDATE sessions SET expires_at = datetime('now', '-1 minute') WHERE token_hash = ?`, createHash('sha256').update(token).digest('hex'));
+  await db.run(`UPDATE sessions SET expires_at = UTC_TIMESTAMP() - INTERVAL 1 MINUTE WHERE token_hash = ?`, createHash('sha256').update(token).digest('hex'));
   assert.equal((await b.call('GET', '/auth/me')).status, 401);
   assert.equal((await b.call('POST', '/results', { assessmentId: 'st5', answers: ST5 })).status, 401);
 
@@ -135,13 +128,11 @@ test('state-changing requests without the app header or from another site are re
 });
 
 test('Secure is set on cookies when COOKIE_SECURE=true', async () => {
-  const other = tempDir('mindease-secure-');
-  const s = await startServer({ DB_PATH: join(other, 'x.db'), COOKIE_SECURE: 'true' });
+  const s = await startServer({ COOKIE_SECURE: 'true' });
   const b = new Browser(s.base);
   await b.register();
   assert.ok(b.setCookies.length > 0 && b.setCookies.every((c) => c.includes('Secure')), b.setCookies.join('\n'));
   await s.stop();
-  removeDir(other);
 });
 
 test('all nine assessments submit and score exactly as the shared rules do', async () => {
@@ -207,12 +198,10 @@ test('staff sign in with a password from the environment; the analyst only reads
 });
 
 test('a missing or short password disables staff sign-in', async () => {
-  const other = tempDir('mindease-noadmin-');
-  const s = await startServer({ DB_PATH: join(other, 'x.db'), ADMIN_PASSWORD: 'short' });
+  const s = await startServer({ ADMIN_PASSWORD: 'short' });
   const b = new Browser(s.base);
   assert.equal((await b.adminLogin('short')).status, 401);
   assert.equal((await b.adminLogin('')).status, 401);
   assert.match(s.output(), /ADMIN_PASSWORD/);
   await s.stop();
-  removeDir(other);
 });

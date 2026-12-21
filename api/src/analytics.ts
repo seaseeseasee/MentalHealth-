@@ -1,13 +1,13 @@
 // Aggregate-only analytics for the admin dashboard.
 // Every function returns counts, never rows about a single person.
 // All timestamps are stored in UTC; periods are grouped in Thai time (UTC+7).
-import { db } from './db.ts';
+import { db, transaction } from './db.ts';
 import { ASSESSMENTS, bandsFor, type Level } from '../../shared/assessments.ts';
 
 export const LEVELS: Level[] = ['good', 'mild', 'moderate', 'severe'];
 /** Levels that the interpretation bands mark as needing care (the two worst tiers). */
 export const CARE_LEVELS: Level[] = ['moderate', 'severe'];
-const TZ = '+7 hours';
+
 const ABANDON_HOURS = 24;
 
 export type Granularity = 'day' | 'month' | 'year';
@@ -15,8 +15,8 @@ export type Granularity = 'day' | 'month' | 'year';
 export interface Range {
   from: string; // YYYY-MM-DD, Thai local date, inclusive
   to: string; // YYYY-MM-DD, Thai local date, inclusive
-  fromUtc: string; // SQLite datetime, inclusive
-  toUtc: string; // SQLite datetime, exclusive
+  fromUtc: string; // DATETIME, inclusive
+  toUtc: string; // DATETIME, exclusive
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -33,7 +33,7 @@ function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Start of a Thai local day, as a UTC SQLite datetime. */
+/** Start of a Thai local day, as a UTC DATETIME. */
 function thaiDayStartUtc(date: string): string {
   return sqlDate(new Date(Date.parse(date + 'T00:00:00Z') - 7 * 3600_000));
 }
@@ -53,19 +53,19 @@ export function parseRange(q: Record<string, unknown>): Range | string {
   return { from, to, fromUtc: thaiDayStartUtc(from), toUtc: thaiDayStartUtc(addDays(to, 1)) };
 }
 
-export function minGroupSize(): number {
-  const row = db.prepare(`SELECT value FROM app_settings WHERE key = 'min_group_size'`).get() as { value: string } | undefined;
+export async function minGroupSize(): Promise<number> {
+  const row = await db.get(`SELECT value FROM app_settings WHERE app_settings.key = 'min_group_size'`) as { value: string } | undefined;
   const n = Number(row?.value);
   return Number.isInteger(n) && n >= 5 ? n : 5;
 }
 
-export function trackingStartedAt(): string | null {
-  const row = db.prepare(`SELECT value FROM app_settings WHERE key = 'tracking_started_at'`).get() as { value: string } | undefined;
+export async function trackingStartedAt(): Promise<string | null> {
+  const row = await db.get(`SELECT value FROM app_settings WHERE app_settings.key = 'tracking_started_at'`) as { value: string } | undefined;
   return row ? row.value.replace(' ', 'T') + 'Z' : null;
 }
 
 /** Small-cell suppression: counts between 1 and (min-1) become null so a tiny group cannot be singled out. */
-export function suppress(n: number, min = minGroupSize()): number | null {
+export function suppress(n: number, min: number): number | null {
   return n > 0 && n < min ? null : n;
 }
 
@@ -73,7 +73,7 @@ export function suppress(n: number, min = minGroupSize()): number | null {
  * Suppresses small cells in a group whose total is shown. If only one cell were hidden, it could be recovered as
  * total − (shown cells), so the smallest other non-zero cell is hidden as well (secondary suppression).
  */
-export function suppressGroup(counts: number[], min = minGroupSize()): (number | null)[] {
+export function suppressGroup(counts: number[], min: number): (number | null)[] {
   const out = counts.map((c) => suppress(c, min));
   if (out.filter((v) => v === null).length === 1) {
     let pick = -1;
@@ -85,7 +85,7 @@ export function suppressGroup(counts: number[], min = minGroupSize()): (number |
 
 function periodExpr(g: Granularity, col: string): string {
   const fmt = g === 'day' ? '%Y-%m-%d' : g === 'month' ? '%Y-%m' : '%Y';
-  return `strftime('${fmt}', ${col}, '${TZ}')`;
+  return `DATE_FORMAT(${col} + INTERVAL 7 HOUR, '${fmt}')`;
 }
 
 /** Every period key between from and to, so charts have no gaps. */
@@ -109,57 +109,57 @@ export function periodsBetween(r: Range, g: Granularity): string[] {
   return out;
 }
 
-const count = (sql: string, ...params: (string | number)[]) =>
-  (db.prepare(sql).get(...params) as { n: number }).n;
+const count = async (sql: string, ...params: (string | number)[]) =>
+  (await db.get(sql, ...params) as { n: number }).n;
 
 const abandonCutoff = () => sqlDate(new Date(Date.now() - ABANDON_HOURS * 3600_000));
 
-function enabledMap(): Record<string, boolean> {
-  const rows = db.prepare('SELECT assessment_id, enabled FROM assessment_settings').all() as { assessment_id: string; enabled: number }[];
+export async function enabledMap(): Promise<Record<string, boolean>> {
+  const rows = await db.all('SELECT assessment_id, enabled FROM assessment_settings') as { assessment_id: string; enabled: number }[];
   const map: Record<string, boolean> = {};
   for (const a of ASSESSMENTS) map[a.id] = true;
   for (const r of rows) map[r.assessment_id] = r.enabled === 1;
   return map;
 }
 
-export function isAssessmentEnabled(id: string): boolean {
-  return enabledMap()[id] ?? false;
+export async function isAssessmentEnabled(id: string): Promise<boolean> {
+  return (await enabledMap())[id] ?? false;
 }
 
 // ---------------------------------------------------------------------------
 // Overview
 
-export function overview(r: Range) {
+export async function overview(r: Range) {
   const today = thaiToday();
   const todayRange = { fromUtc: thaiDayStartUtc(today), toUtc: thaiDayStartUtc(addDays(today, 1)) };
   const monthStart = today.slice(0, 8) + '01';
   const monthRange = { fromUtc: thaiDayStartUtc(monthStart), toUtc: todayRange.toUtc };
   const cutoff = abandonCutoff();
-  const enabled = enabledMap();
+  const enabled = await enabledMap();
 
-  const started = count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE started_at >= ? AND started_at < ?`, r.fromUtc, r.toUtc);
-  const completedAttempts = count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE started_at >= ? AND started_at < ? AND completed_at IS NOT NULL`, r.fromUtc, r.toUtc);
-  const incomplete = count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE started_at >= ? AND started_at < ? AND completed_at IS NULL AND started_at < ?`, r.fromUtc, r.toUtc, cutoff);
+  const started = await count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE started_at >= ? AND started_at < ?`, r.fromUtc, r.toUtc);
+  const completedAttempts = await count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE started_at >= ? AND started_at < ? AND completed_at IS NOT NULL`, r.fromUtc, r.toUtc);
+  const incomplete = await count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE started_at >= ? AND started_at < ? AND completed_at IS NULL AND started_at < ?`, r.fromUtc, r.toUtc, cutoff);
 
   return {
     range: { from: r.from, to: r.to },
-    trackingStartedAt: trackingStartedAt(),
+    trackingStartedAt: await trackingStartedAt(),
     users: {
-      total: count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at < ?`, r.toUtc),
-      newInRange: count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
-      activeInRange: count(`SELECT COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
-      assessorsInRange: count(`SELECT COUNT(DISTINCT user_id) AS n FROM results WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc)
+      total: await count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at < ?`, r.toUtc),
+      newInRange: await count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
+      activeInRange: await count(`SELECT COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
+      assessorsInRange: await count(`SELECT COUNT(DISTINCT user_id) AS n FROM results WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc)
     },
     visits: {
-      inRange: count(`SELECT COUNT(*) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
-      today: count(`SELECT COUNT(*) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, todayRange.fromUtc, todayRange.toUtc),
-      visitorsToday: count(`SELECT COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, todayRange.fromUtc, todayRange.toUtc),
-      thisMonth: count(`SELECT COUNT(*) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, monthRange.fromUtc, monthRange.toUtc),
-      visitorsThisMonth: count(`SELECT COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, monthRange.fromUtc, monthRange.toUtc)
+      inRange: await count(`SELECT COUNT(*) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
+      today: await count(`SELECT COUNT(*) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, todayRange.fromUtc, todayRange.toUtc),
+      visitorsToday: await count(`SELECT COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, todayRange.fromUtc, todayRange.toUtc),
+      thisMonth: await count(`SELECT COUNT(*) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, monthRange.fromUtc, monthRange.toUtc),
+      visitorsThisMonth: await count(`SELECT COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, monthRange.fromUtc, monthRange.toUtc)
     },
     assessments: {
       started,
-      completed: count(`SELECT COUNT(*) AS n FROM results WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
+      completed: await count(`SELECT COUNT(*) AS n FROM results WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc),
       completedOfStarted: completedAttempts,
       incomplete,
       inProgress: started - completedAttempts - incomplete,
@@ -175,17 +175,17 @@ export function overview(r: Range) {
 // ---------------------------------------------------------------------------
 // Users & usage
 
-export function userStats(r: Range, g: Granularity) {
+export async function userStats(r: Range, g: Granularity) {
   const p = periodExpr(g, 'created_at');
-  const keyed = (sql: string) => {
+  const keyed = async (sql: string) => {
     const map = new Map<string, number>();
-    for (const row of db.prepare(sql).all(r.fromUtc, r.toUtc) as { k: string; n: number }[]) map.set(row.k, row.n);
+    for (const row of await db.all(sql, r.fromUtc, r.toUtc) as { k: string; n: number }[]) map.set(row.k, row.n);
     return map;
   };
-  const visits = keyed(`SELECT ${p} AS k, COUNT(*) AS n FROM usage_events WHERE created_at >= ? AND created_at < ? GROUP BY k`);
-  const visitors = keyed(`SELECT ${p} AS k, COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ? GROUP BY k`);
-  const assessors = keyed(`SELECT ${p} AS k, COUNT(DISTINCT user_id) AS n FROM results WHERE created_at >= ? AND created_at < ? GROUP BY k`);
-  const newUsers = keyed(`SELECT ${p} AS k, COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at >= ? AND created_at < ? GROUP BY k`);
+  const visits = await keyed(`SELECT ${p} AS k, COUNT(*) AS n FROM usage_events WHERE created_at >= ? AND created_at < ? GROUP BY k`);
+  const visitors = await keyed(`SELECT ${p} AS k, COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ? GROUP BY k`);
+  const assessors = await keyed(`SELECT ${p} AS k, COUNT(DISTINCT user_id) AS n FROM results WHERE created_at >= ? AND created_at < ? GROUP BY k`);
+  const newUsers = await keyed(`SELECT ${p} AS k, COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at >= ? AND created_at < ? GROUP BY k`);
 
   const series = periodsBetween(r, g).map((k) => ({
     period: k,
@@ -196,32 +196,32 @@ export function userStats(r: Range, g: Granularity) {
   }));
 
   const hours = Array.from({ length: 24 }, () => 0);
-  for (const row of db.prepare(`SELECT CAST(strftime('%H', created_at, '${TZ}') AS INTEGER) AS h, COUNT(*) AS n
-      FROM usage_events WHERE created_at >= ? AND created_at < ? GROUP BY h`).all(r.fromUtc, r.toUtc) as { h: number; n: number }[]) {
+  for (const row of await db.all(`SELECT CAST(DATE_FORMAT(created_at + INTERVAL 7 HOUR, '%H') AS UNSIGNED) AS h, COUNT(*) AS n
+      FROM usage_events WHERE created_at >= ? AND created_at < ? GROUP BY h`, r.fromUtc, r.toUtc) as { h: number; n: number }[]) {
     hours[row.h] = row.n;
   }
 
   const devices: Record<string, number> = { mobile: 0, tablet: 0, desktop: 0, unknown: 0 };
-  for (const row of db.prepare(`SELECT COALESCE(device, 'unknown') AS d, COUNT(*) AS n FROM usage_events
-      WHERE created_at >= ? AND created_at < ? GROUP BY d`).all(r.fromUtc, r.toUtc) as { d: string; n: number }[]) {
+  for (const row of await db.all(`SELECT COALESCE(device, 'unknown') AS d, COUNT(*) AS n FROM usage_events
+      WHERE created_at >= ? AND created_at < ? GROUP BY d`, r.fromUtc, r.toUtc) as { d: string; n: number }[]) {
     devices[row.d in devices ? row.d : 'unknown'] += row.n;
   }
 
   // Active = at least one visit in range. Returning = visits on 2+ different Thai days in range.
-  const active = count(`SELECT COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc);
-  const returning = count(`SELECT COUNT(*) AS n FROM (
+  const active = await count(`SELECT COUNT(DISTINCT user_id) AS n FROM usage_events WHERE created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc);
+  const returning = await count(`SELECT COUNT(*) AS n FROM (
       SELECT user_id FROM usage_events WHERE created_at >= ? AND created_at < ?
-      GROUP BY user_id HAVING COUNT(DISTINCT strftime('%Y-%m-%d', created_at, '${TZ}')) >= 2)`, r.fromUtc, r.toUtc);
-  const newInRange = count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc);
+      GROUP BY user_id HAVING COUNT(DISTINCT DATE_FORMAT(created_at + INTERVAL 7 HOUR, '%Y-%m-%d')) >= 2) AS returning_users`, r.fromUtc, r.toUtc);
+  const newInRange = await count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc);
 
   const peakHour = hours.some((n) => n > 0) ? hours.indexOf(Math.max(...hours)) : null;
 
   return {
     range: { from: r.from, to: r.to },
     granularity: g,
-    trackingStartedAt: trackingStartedAt(),
+    trackingStartedAt: await trackingStartedAt(),
     totals: {
-      registered: count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at < ?`, r.toUtc),
+      registered: await count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at < ?`, r.toUtc),
       newInRange,
       active,
       returning,
@@ -237,13 +237,13 @@ export function userStats(r: Range, g: Granularity) {
 // ---------------------------------------------------------------------------
 // Assessment usage
 
-export function assessmentStats(r: Range, g: Granularity) {
-  const enabled = enabledMap();
+export async function assessmentStats(r: Range, g: Granularity) {
+  const enabled = await enabledMap();
   const cutoff = abandonCutoff();
-  const rows = ASSESSMENTS.map((a) => {
-    const started = count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE assessment_id = ? AND started_at >= ? AND started_at < ?`, a.id, r.fromUtc, r.toUtc);
-    const completedOfStarted = count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE assessment_id = ? AND started_at >= ? AND started_at < ? AND completed_at IS NOT NULL`, a.id, r.fromUtc, r.toUtc);
-    const incomplete = count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE assessment_id = ? AND started_at >= ? AND started_at < ? AND completed_at IS NULL AND started_at < ?`, a.id, r.fromUtc, r.toUtc, cutoff);
+  const rows = await Promise.all(ASSESSMENTS.map(async (a) => {
+    const started = await count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE assessment_id = ? AND started_at >= ? AND started_at < ?`, a.id, r.fromUtc, r.toUtc);
+    const completedOfStarted = await count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE assessment_id = ? AND started_at >= ? AND started_at < ? AND completed_at IS NOT NULL`, a.id, r.fromUtc, r.toUtc);
+    const incomplete = await count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE assessment_id = ? AND started_at >= ? AND started_at < ? AND completed_at IS NULL AND started_at < ?`, a.id, r.fromUtc, r.toUtc, cutoff);
     return {
       id: a.id,
       code: a.code,
@@ -253,19 +253,19 @@ export function assessmentStats(r: Range, g: Granularity) {
       items: a.items.length,
       minutes: a.minutes,
       started,
-      completed: count(`SELECT COUNT(*) AS n FROM results WHERE assessment_id = ? AND created_at >= ? AND created_at < ?`, a.id, r.fromUtc, r.toUtc),
-      completedUsers: count(`SELECT COUNT(DISTINCT user_id) AS n FROM results WHERE assessment_id = ? AND created_at >= ? AND created_at < ?`, a.id, r.fromUtc, r.toUtc),
+      completed: await count(`SELECT COUNT(*) AS n FROM results WHERE assessment_id = ? AND created_at >= ? AND created_at < ?`, a.id, r.fromUtc, r.toUtc),
+      completedUsers: await count(`SELECT COUNT(DISTINCT user_id) AS n FROM results WHERE assessment_id = ? AND created_at >= ? AND created_at < ?`, a.id, r.fromUtc, r.toUtc),
       completedOfStarted,
       incomplete,
       inProgress: started - completedOfStarted - incomplete,
       completionRate: started > 0 ? completedOfStarted / started : null
     };
-  });
+  }));
 
   const p = periodExpr(g, 'created_at');
   const trendMap = new Map<string, Record<string, number>>();
-  for (const row of db.prepare(`SELECT ${p} AS k, assessment_id AS id, COUNT(*) AS n FROM results
-      WHERE created_at >= ? AND created_at < ? GROUP BY k, id`).all(r.fromUtc, r.toUtc) as { k: string; id: string; n: number }[]) {
+  for (const row of await db.all(`SELECT ${p} AS k, assessment_id AS id, COUNT(*) AS n FROM results
+      WHERE created_at >= ? AND created_at < ? GROUP BY k, assessment_id`, r.fromUtc, r.toUtc) as { k: string; id: string; n: number }[]) {
     const m = trendMap.get(row.k) ?? {};
     m[row.id] = row.n;
     trendMap.set(row.k, m);
@@ -277,7 +277,7 @@ export function assessmentStats(r: Range, g: Granularity) {
   return {
     range: { from: r.from, to: r.to },
     granularity: g,
-    trackingStartedAt: trackingStartedAt(),
+    trackingStartedAt: await trackingStartedAt(),
     rows,
     trend,
     mostUsed: byCompleted[0]?.completed ? byCompleted[0].id : null,
@@ -298,16 +298,16 @@ function bandRanges(id: string): { label: string; level: Level; range: string }[
   return male.map((b, i) => ({ label: b.label, level: b.level, range: `ชาย ${b.min}–${b.max} / หญิง ${female[i].min}–${female[i].max}` }));
 }
 
-export function riskStats(r: Range, g: Granularity, assessmentId?: string) {
-  const min = minGroupSize();
+export async function riskStats(r: Range, g: Granularity, assessmentId?: string) {
+  const min = await minGroupSize();
   const ids = assessmentId ? [assessmentId] : ASSESSMENTS.map((a) => a.id);
   const placeholders = ids.map(() => '?').join(',');
 
-  const perAssessment = ids.map((id) => {
+  const perAssessment = await Promise.all(ids.map(async (id) => {
     const a = ASSESSMENTS.find((x) => x.id === id)!;
     const counts = new Map<string, number>();
-    for (const row of db.prepare(`SELECT band_label AS label, COUNT(*) AS n FROM results
-        WHERE assessment_id = ? AND created_at >= ? AND created_at < ? GROUP BY band_label`).all(id, r.fromUtc, r.toUtc) as { label: string; n: number }[]) {
+    for (const row of await db.all(`SELECT band_label AS label, COUNT(*) AS n FROM results
+        WHERE assessment_id = ? AND created_at >= ? AND created_at < ? GROUP BY band_label`, id, r.fromUtc, r.toUtc) as { label: string; n: number }[]) {
       counts.set(row.label, row.n);
     }
     const n = [...counts.values()].reduce((s, v) => s + v, 0);
@@ -326,11 +326,11 @@ export function riskStats(r: Range, g: Granularity, assessmentId?: string) {
       careCount: anyHidden ? null : care,
       careRate: anyHidden || n === 0 ? null : care / n
     };
-  });
+  }));
 
   const levelCounts: Record<Level, number> = { good: 0, mild: 0, moderate: 0, severe: 0 };
-  for (const row of db.prepare(`SELECT level, COUNT(*) AS n FROM results WHERE assessment_id IN (${placeholders})
-      AND created_at >= ? AND created_at < ? GROUP BY level`).all(...ids, r.fromUtc, r.toUtc) as { level: Level; n: number }[]) {
+  for (const row of await db.all(`SELECT level, COUNT(*) AS n FROM results WHERE assessment_id IN (${placeholders})
+      AND created_at >= ? AND created_at < ? GROUP BY level`, ...ids, r.fromUtc, r.toUtc) as { level: Level; n: number }[]) {
     levelCounts[row.level] = row.n;
   }
   const total = LEVELS.reduce((s, l) => s + levelCounts[l], 0);
@@ -342,10 +342,10 @@ export function riskStats(r: Range, g: Granularity, assessmentId?: string) {
 
   // Trend: share of results in the care levels, per period and per assessment.
   const p = periodExpr(g, 'created_at');
-  const trendRows = db.prepare(`SELECT ${p} AS k, assessment_id AS id, COUNT(*) AS n,
+  const trendRows = await db.all(`SELECT ${p} AS k, assessment_id AS id, COUNT(*) AS n,
       SUM(CASE WHEN level IN ('moderate','severe') THEN 1 ELSE 0 END) AS care
       FROM results WHERE assessment_id IN (${placeholders}) AND created_at >= ? AND created_at < ?
-      GROUP BY k, id`).all(...ids, r.fromUtc, r.toUtc) as { k: string; id: string; n: number; care: number }[];
+      GROUP BY k, assessment_id`, ...ids, r.fromUtc, r.toUtc) as { k: string; id: string; n: number; care: number }[];
   const trendMap = new Map<string, Record<string, { n: number | null; careRate: number | null }>>();
   for (const row of trendRows) {
     const m = trendMap.get(row.k) ?? {};
@@ -363,7 +363,7 @@ export function riskStats(r: Range, g: Granularity, assessmentId?: string) {
     .sort((a, b) => (b.careRate ?? 0) - (a.careRate ?? 0))
     .map((x) => ({ id: x.id, code: x.code, careRate: x.careRate, n: x.n }));
 
-  const crisis = count(`SELECT COUNT(*) AS n FROM results WHERE crisis = 1 AND created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc);
+  const crisis = await count(`SELECT COUNT(*) AS n FROM results WHERE crisis = 1 AND created_at >= ? AND created_at < ?`, r.fromUtc, r.toUtc);
 
   return {
     range: { from: r.from, to: r.to },
@@ -382,19 +382,19 @@ export function riskStats(r: Range, g: Granularity, assessmentId?: string) {
 // ---------------------------------------------------------------------------
 // Recent activity (aggregate)
 
-export function activity() {
-  const min = minGroupSize();
+export async function activity() {
+  const min = await minGroupSize();
   const since = (h: number) => sqlDate(new Date(Date.now() - h * 3600_000));
   // No names or addresses: role changes keep their detail in the audit table only.
-  const events = db.prepare(`SELECT action, CASE WHEN action IN ('set_role', 'set_role_cli', 'create_staff_cli') THEN NULL ELSE detail END AS detail,
-      created_at FROM admin_audit ORDER BY created_at DESC, id DESC LIMIT 10`).all() as
+  const events = await db.all(`SELECT action, CASE WHEN action IN ('set_role', 'set_role_cli', 'create_staff_cli') THEN NULL ELSE detail END AS detail,
+      created_at FROM admin_audit ORDER BY created_at DESC, id DESC LIMIT 10`) as
     { action: string; detail: string | null; created_at: string }[];
   return {
-    completed24h: count(`SELECT COUNT(*) AS n FROM results WHERE created_at >= ?`, since(24)),
-    started24h: count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE started_at >= ?`, since(24)),
-    newUsers24h: count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at >= ?`, since(24)),
-    visits24h: count(`SELECT COUNT(*) AS n FROM usage_events WHERE created_at >= ?`, since(24)),
-    crisis7d: suppress(count(`SELECT COUNT(*) AS n FROM results WHERE crisis = 1 AND created_at >= ?`, since(24 * 7)), min),
+    completed24h: await count(`SELECT COUNT(*) AS n FROM results WHERE created_at >= ?`, since(24)),
+    started24h: await count(`SELECT COUNT(*) AS n FROM assessment_attempts WHERE started_at >= ?`, since(24)),
+    newUsers24h: await count(`SELECT COUNT(*) AS n FROM users WHERE legacy_staff = 0 AND created_at >= ?`, since(24)),
+    visits24h: await count(`SELECT COUNT(*) AS n FROM usage_events WHERE created_at >= ?`, since(24)),
+    crisis7d: suppress(await count(`SELECT COUNT(*) AS n FROM results WHERE crisis = 1 AND created_at >= ?`, since(24 * 7)), min),
     adminEvents: events.map((e) => ({ action: e.action, detail: e.detail, at: e.created_at.replace(' ', 'T') + 'Z' }))
   };
 }
@@ -411,15 +411,18 @@ export function deviceClass(userAgent: string | undefined): 'mobile' | 'tablet' 
 }
 
 /** Records a visit at most once per 30 minutes per user, so page focus/refresh does not inflate counts. */
-export function recordVisit(userId: number, userAgent: string | undefined, type: 'login' | 'visit') {
-  if (type === 'visit') {
-    const recent = db.prepare(`SELECT 1 FROM usage_events WHERE user_id = ? AND created_at >= datetime('now', '-30 minutes') LIMIT 1`).get(userId);
-    if (recent) return;
-  }
-  db.prepare(`INSERT INTO usage_events (user_id, type, device) VALUES (?, ?, ?)`).run(userId, type, deviceClass(userAgent));
+export async function recordVisit(userId: number, userAgent: string | undefined, type: 'login' | 'visit') {
+  await transaction(async (db) => {
+    await db.get('SELECT id FROM users WHERE id = ? FOR UPDATE', userId);
+    if (type === 'visit') {
+      const recent = await db.get(`SELECT 1 FROM usage_events WHERE user_id = ? AND created_at >= UTC_TIMESTAMP() - INTERVAL 30 MINUTE LIMIT 1`, userId);
+      if (recent) return;
+    }
+    await db.run(`INSERT INTO usage_events (user_id, type, device) VALUES (?, ?, ?)`, userId, type, deviceClass(userAgent));
+  });
 }
 
 /** Staff actions are recorded without any staff identity. */
-export function audit(action: string, detail?: string) {
-  db.prepare(`INSERT INTO admin_audit (admin_id, action, detail) VALUES (NULL, ?, ?)`).run(action, detail ?? null);
+export async function audit(action: string, detail?: string, tx = db) {
+  await tx.run(`INSERT INTO admin_audit (admin_id, action, detail) VALUES (NULL, ?, ?)`, action, detail ?? null);
 }
