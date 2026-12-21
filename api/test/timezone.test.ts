@@ -52,3 +52,12 @@ test('secondary suppression stops recovering a hidden cell from the total', asyn
   assert.deepEqual(suppressGroup([20, 7, 9], 5), [20, 7, 9]);
   assert.deepEqual(suppressGroup([0, 0, 4], 5), [0, 0, null]);
 });
+
+test('Bangkok leap day covers exactly one day and invalid dates are rejected', () => {
+  const leap = parseRange({ from: '2024-02-29', to: '2024-02-29' });
+  assert.ok(typeof leap !== 'string');
+  assert.equal(leap.fromUtc, '2024-02-28 17:00:00');
+  assert.equal(leap.toUtc, '2024-02-29 17:00:00');
+  assert.equal(typeof parseRange({ from: '2025-02-29', to: '2025-03-01' }), 'string');
+  assert.equal(thaiToday(new Date('2024-02-29T17:00:00Z')), '2024-03-01');
+});

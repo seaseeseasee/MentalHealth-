@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AGE_RANGES, GENDERS, type AgeRange, type Gender } from '../../../shared/profile.ts';
-import { api, thaiDate, useLiveData, type Stats } from '../api.ts';
+import { bangkokClock, api, thaiDate, useLiveData, type Stats } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { Avatar, DEFAULT_AVATAR, type AvatarConfig } from '../components/Avatar.tsx';
 import { Icon } from '../components/Icon.tsx';
@@ -77,7 +77,7 @@ export function Profile() {
             <div className="profile-stats">
               <div><b>{stats?.totalResults ?? '–'}</b><span>ครั้งที่ประเมิน</span></div>
               <div><b>{stats?.streak ?? '–'}</b><span>วันบันทึกต่อเนื่อง</span></div>
-              <div><b>{thaiDate(user.createdAt, false)}</b><span>เริ่มใช้เมื่อ {new Date(user.createdAt).getFullYear() + 543}</span></div>
+              <div><b>{thaiDate(user.createdAt, false)}</b><span>เริ่มใช้เมื่อ {bangkokClock(user.createdAt).getUTCFullYear() + 543}</span></div>
             </div>
           </section>
         </aside>

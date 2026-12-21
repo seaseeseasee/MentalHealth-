@@ -205,3 +205,7 @@ test('a missing or short password disables staff sign-in', async () => {
   assert.match(s.output(), /ADMIN_PASSWORD/);
   await s.stop();
 });
+
+test('staff passwords must not overlap', async () => {
+  await assert.rejects(startServer({ ADMIN_PASSWORD, ANALYST_PASSWORD: ADMIN_PASSWORD }), /must be distinct/);
+});

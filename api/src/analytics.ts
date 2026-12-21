@@ -43,7 +43,8 @@ export function parseRange(q: Record<string, unknown>): Range | string {
   const today = thaiToday();
   const from = typeof q.from === 'string' && q.from ? q.from : addDays(today, -29);
   const to = typeof q.to === 'string' && q.to ? q.to : today;
-  if (!DATE_RE.test(from) || !DATE_RE.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) {
+  if (!DATE_RE.test(from) || !DATE_RE.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to)) ||
+      addDays(from, 0) !== from || addDays(to, 0) !== to) {
     return 'รูปแบบวันที่ไม่ถูกต้อง (YYYY-MM-DD)';
   }
   // Past year 9999 date strings turn into "+010000…", which sorts before every real date and never ends a loop.
@@ -350,7 +351,7 @@ export async function riskStats(r: Range, g: Granularity, assessmentId?: string)
   for (const row of trendRows) {
     const m = trendMap.get(row.k) ?? {};
     // Hide the period if it has too few results, or if the care group itself is a small cell.
-    const ok = row.n >= min && suppress(row.care, min) !== null;
+    const ok = row.n >= min && suppress(row.care, min) !== null && suppress(row.n - row.care, min) !== null;
     m[row.id] = { n: row.n >= min ? row.n : null, careRate: ok ? row.care / row.n : null };
     trendMap.set(row.k, m);
   }
@@ -411,15 +412,14 @@ export function deviceClass(userAgent: string | undefined): 'mobile' | 'tablet' 
 }
 
 /** Records a visit at most once per 30 minutes per user, so page focus/refresh does not inflate counts. */
-export async function recordVisit(userId: number, userAgent: string | undefined, type: 'login' | 'visit') {
-  await transaction(async (db) => {
-    await db.get('SELECT id FROM users WHERE id = ? FOR UPDATE', userId);
-    if (type === 'visit') {
-      const recent = await db.get(`SELECT 1 FROM usage_events WHERE user_id = ? AND created_at >= UTC_TIMESTAMP() - INTERVAL 30 MINUTE LIMIT 1`, userId);
-      if (recent) return;
-    }
-    await db.run(`INSERT INTO usage_events (user_id, type, device) VALUES (?, ?, ?)`, userId, type, deviceClass(userAgent));
-  });
+export async function recordVisit(userId: number, userAgent: string | undefined, type: 'login' | 'visit', tx?: typeof db): Promise<void> {
+  if (!tx) return transaction<void>((connection) => recordVisit(userId, userAgent, type, connection));
+  await tx.get('SELECT id FROM users WHERE id = ? FOR UPDATE', userId);
+  if (type === 'visit') {
+    const recent = await tx.get(`SELECT 1 FROM usage_events WHERE user_id = ? AND created_at >= UTC_TIMESTAMP() - INTERVAL 30 MINUTE LIMIT 1`, userId);
+    if (recent) return;
+  }
+  await tx.run(`INSERT INTO usage_events (user_id, type, device) VALUES (?, ?, ?)`, userId, type, deviceClass(userAgent));
 }
 
 /** Staff actions are recorded without any staff identity. */

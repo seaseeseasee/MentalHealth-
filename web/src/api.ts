@@ -115,12 +115,17 @@ export function useLiveData(load: () => void, deps: unknown[] = []) {
 
 const THAI_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 
+// Read UTC components of the shifted instant, independent of the browser's timezone.
+export function bangkokClock(iso?: string): Date {
+  return new Date((iso === undefined ? Date.now() : Date.parse(iso)) + 7 * 3600_000);
+}
+
 export function thaiDate(iso: string, withYear = true): string {
-  const d = new Date(iso);
-  const base = `${d.getDate()} ${THAI_MONTHS[d.getMonth()]}`;
-  return withYear ? `${base} ${d.getFullYear() + 543}` : base;
+  const d = bangkokClock(iso);
+  const base = `${d.getUTCDate()} ${THAI_MONTHS[d.getUTCMonth()]}`;
+  return withYear ? `${base} ${d.getUTCFullYear() + 543}` : base;
 }
 
 export function thaiMonth(iso: string): string {
-  return THAI_MONTHS[new Date(iso).getMonth()];
+  return THAI_MONTHS[bangkokClock(iso).getUTCMonth()];
 }

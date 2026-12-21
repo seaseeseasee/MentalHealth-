@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getAssessment } from '../../../shared/assessments.ts';
-import { api, thaiDate, useLiveData, type Stats } from '../api.ts';
+import { bangkokClock, api, thaiDate, useLiveData, type Stats } from '../api.ts';
 import { saveName, useLocalName } from '../localName.ts';
 import { Icon } from '../components/Icon.tsx';
 import { AssessmentCards } from '../components/AssessmentCards.tsx';
@@ -16,7 +16,7 @@ const MOODS = [
 ];
 
 function greeting(): string {
-  const h = new Date().getHours();
+  const h = bangkokClock().getUTCHours();
   if (h < 12) return 'สวัสดีตอนเช้า';
   if (h < 17) return 'สวัสดีตอนบ่าย';
   return 'สวัสดีตอนเย็น';

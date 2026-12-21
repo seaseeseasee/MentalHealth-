@@ -74,7 +74,7 @@ export const adminRouter = express.Router();
 
 // ---- Staff sign-in (the only routes that do not need a staff session) ----
 const MAX_FAILED_SIGN_INS = 10;
-/** Time and outcome only: never the password that was typed, and no address (nginx's access log has that). */
+/** Time and outcome only: never the password that was typed, and no address. */
 const logSignIn = (what: string) => console.log(`${new Date().toISOString()} staff sign-in ${what}`);
 
 const cookieOptions = () => ({
