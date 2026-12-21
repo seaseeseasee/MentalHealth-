@@ -1,12 +1,16 @@
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import { randomUUID } from 'node:crypto';
 import { db } from './db.ts';
 import {
-  SESSION_COOKIE, hashPassword, verifyPassword, createSession, destroySession, userIdForToken, tooManyAttempts
+  SESSION_COOKIE, SESSION_DAYS, createSession, renewSession, destroySession, visitorForToken, isLimited, countAttempt, checkStaffSettings
 } from './auth.ts';
 import { getAssessment, validateAnswers, scoreAssessment, ASSESSMENTS } from '../../shared/assessments.ts';
-import { adminRouter, bootstrapAdmins } from './admin.ts';
+import { isAgeRange, isGender } from '../../shared/profile.ts';
+import { adminRouter } from './admin.ts';
 import { isAssessmentEnabled, recordVisit } from './analytics.ts';
+import { isOpenVisit, purgeAnalytics, touchVisit, VISIT_IDLE_MINUTES } from './dashboard.ts';
+import { randomToken, sha256 } from './password.ts';
 
 const app = express();
 app.disable('x-powered-by');
@@ -20,6 +24,17 @@ app.use((_req, res, next) => {
 app.use(express.json({ limit: '32kb' }));
 app.use(cookieParser());
 
+// CSRF: every change must carry a header only this app's own pages can set (no CORS is enabled), and the
+// browser must not report it as coming from another site. Cookies are SameSite as well.
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  const site = req.get('sec-fetch-site');
+  if (req.get('x-mindease') !== '1' || (site && site !== 'same-origin' && site !== 'none')) {
+    return res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+  }
+  next();
+});
+
 const AVATAR_CHOICES = {
   skin: ['#FBE0C8', '#F5C9A6', '#D9A27A', '#A86E4C'],
   hair: ['short', 'bob', 'bun', 'curly'],
@@ -29,8 +44,8 @@ const AVATAR_CHOICES = {
 const DEFAULT_AVATAR = { skin: '#F5C9A6', hair: 'bob', hairColor: '#4A3228', outfit: 'sweater', glasses: false };
 
 type UserRow = {
-  id: number; email: string; display_name: string; sex: string | null; avatar: string;
-  notify_mood: number; consent_at: string; created_at: string; role: string;
+  id: number; public_id: string; avatar: string; notify_mood: number; consent_at: string; created_at: string; updated_at: string;
+  age_range: string | null; gender: string | null;
 };
 type ResultRow = {
   id: number; assessment_id: string; answers: string; sex: string | null; score: number; max_score: number;
@@ -40,17 +55,20 @@ type ResultRow = {
 const toIso = (sqlDate: string) => sqlDate.replace(' ', 'T') + 'Z';
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 
+const sexForScoring = (gender: string | null) => (gender === 'male' || gender === 'female' ? gender : null);
+
+/** What the browser may know about its own record. The internal row id is not included. */
 function publicUser(u: UserRow) {
   return {
-    id: u.id,
-    email: u.email,
-    displayName: u.display_name,
-    sex: u.sex,
-    avatar: JSON.parse(u.avatar),
+    id: u.public_id,
+    ageRange: u.age_range,
+    gender: u.gender,
+    sex: sexForScoring(u.gender),
+    avatar: { ...DEFAULT_AVATAR, ...JSON.parse(u.avatar) },
     notifyMood: u.notify_mood === 1,
     consentAt: toIso(u.consent_at),
     createdAt: toIso(u.created_at),
-    role: u.role ?? 'user'
+    updatedAt: toIso(u.updated_at)
   };
 }
 
@@ -81,9 +99,11 @@ function sanitizeAvatar(input: any) {
   return out;
 }
 
-function setSessionCookie(res: express.Response, userId: number) {
-  const { token, maxAgeMs } = createSession(userId);
-  res.cookie(SESSION_COOKIE, token, {
+const BROWSER_COOKIE = 'me_browser';
+const VISIT_COOKIE = 'me_visit';
+
+function setCookie(res: express.Response, name: string, value: string, maxAgeMs: number) {
+  res.cookie(name, value, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.COOKIE_SECURE === 'true',
@@ -91,54 +111,126 @@ function setSessionCookie(res: express.Response, userId: number) {
     path: '/'
   });
 }
+const setSessionCookie = (res: express.Response, token: string) => setCookie(res, SESSION_COOKIE, token, SESSION_DAYS * 86400_000);
 
-function requireUser(req: any, res: any, next: any) {
-  const userId = userIdForToken(req.cookies?.[SESSION_COOKIE]);
-  if (!userId) return res.status(401).json({ error: 'กรุณาเข้าสู่ระบบ' });
-  req.userId = userId;
+/** A random id for this browser, used only to count it once per period. Only its hash is stored. */
+function browserKey(req: express.Request, res: express.Response): string {
+  let value: string = req.cookies?.[BROWSER_COOKIE] || '';
+  if (!value) {
+    value = randomToken();
+    req.cookies[BROWSER_COOKIE] = value;
+  }
+  setCookie(res, BROWSER_COOKIE, value, 400 * 86400_000);
+  return sha256(value);
+}
+
+// Limits on anonymous writes, per 15 minutes. Only the creation of a new visit counts, so browsing is never
+// throttled; behind some Docker setups every visitor shares one address.
+const NEW_VISITS_PER_ADDRESS = 300;
+const RESULTS_PER_USER = 30;
+const ATTEMPTS_PER_USER = 60;
+const REREGISTRATIONS_PER_USER = 30;
+
+function limitPerUser(name: string, max: number) {
+  return (req: any, res: any, next: any) => {
+    const key = `${name}:${req.userId}`;
+    if (isLimited(key, max)) return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
+    countAttempt(key);
+    next();
+  };
+}
+
+/** Records the page view. Returns false when a new visit was refused because of the cap. */
+function countVisit(req: express.Request, res: express.Response, registered: boolean): boolean {
+  if (!isOpenVisit(req.cookies?.[VISIT_COOKIE])) {
+    const key = `visit:${req.ip}`;
+    if (isLimited(key, NEW_VISITS_PER_ADDRESS)) return false;
+    countAttempt(key);
+  }
+  const visitorKey = browserKey(req, res);
+  const token = touchVisit({ token: req.cookies?.[VISIT_COOKIE], visitorKey, registered });
+  setCookie(res, VISIT_COOKIE, token, VISIT_IDLE_MINUTES * 60_000);
+  return true;
+}
+
+/** Server-side gate: a valid session of a registered user. Nothing the client sends identifies the user. */
+function requireProfile(req: any, res: any, next: any) {
+  const visitor = visitorForToken(req.cookies?.[SESSION_COOKIE]);
+  if (!visitor?.registered) return res.status(401).json({ error: 'กรุณากรอกข้อมูลก่อนเริ่มใช้งาน' });
+  req.userId = visitor.id;
+  req.gender = visitor.gender;
+  next();
+}
+
+/** Accepts a plain object with the listed fields only. Rejected values are neither echoed nor logged. */
+function only(...allowed: string[]) {
+  return (req: any, res: any, next: any) => {
+    const body = req.body;
+    const plain = body !== null && typeof body === 'object' && !Array.isArray(body);
+    if (!plain || Object.keys(body).some((k) => !allowed.includes(k))) return res.status(400).json({ error: 'ข้อมูลไม่ถูกต้อง' });
+    next();
+  };
+}
+
+function validProfile(req: any, res: any, next: any) {
+  if (!isAgeRange(req.body.ageRange)) return res.status(400).json({ error: 'กรุณาเลือกช่วงอายุ' });
+  if (!isGender(req.body.gender)) return res.status(400).json({ error: 'กรุณาเลือกเพศ' });
   next();
 }
 
 const getUser = (id: number) => db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
+const setDemographics = (id: number, ageRange: string, gender: string) =>
+  db.prepare(`UPDATE users SET age_range = ?, gender = ?, updated_at = datetime('now') WHERE id = ?`).run(ageRange, gender, id);
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
-// ---- Auth ----
-app.post('/api/auth/register', (req, res) => {
-  if (tooManyAttempts(`reg:${req.ip}`)) return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
-  const { email, password, displayName, consent } = req.body ?? {};
-  const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-  const name = typeof displayName === 'string' ? displayName.trim() : '';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return res.status(400).json({ error: 'อีเมลไม่ถูกต้อง' });
-  if (typeof password !== 'string' || password.length < 8) return res.status(400).json({ error: 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร' });
-  if (!name || name.length > 40) return res.status(400).json({ error: 'กรุณาตั้งชื่อที่ใช้แสดง (ไม่เกิน 40 ตัวอักษร)' });
-  if (consent !== true) return res.status(400).json({ error: 'กรุณายอมรับนโยบายความเป็นส่วนตัว' });
-  if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(cleanEmail)) {
-    return res.status(409).json({ error: 'อีเมลนี้ถูกใช้แล้ว' });
+// ---- Visits (registered or not) ----
+/** Called by the web app on load and on every page change. A refresh stays inside the same visit. */
+app.post('/api/visits', only(), (req, res) => {
+  if (!countVisit(req, res, visitorForToken(req.cookies?.[SESSION_COOKIE])?.registered === true)) {
+    return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
   }
-  const info = db.prepare(
-    `INSERT INTO users (email, password_hash, display_name, avatar, consent_at) VALUES (?, ?, ?, ?, datetime('now'))`
-  ).run(cleanEmail, hashPassword(password), name, JSON.stringify(DEFAULT_AVATAR));
-  const userId = Number(info.lastInsertRowid);
-  bootstrapAdmins();
-  recordVisit(userId, req.get('user-agent'), 'login');
-  setSessionCookie(res, userId);
-  res.status(201).json({ user: publicUser(getUser(userId)!) });
+  res.json({ ok: true });
 });
 
-app.post('/api/auth/login', (req, res) => {
-  if (tooManyAttempts(`login:${req.ip}`)) return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
-  const { email, password } = req.body ?? {};
-  const row = db.prepare('SELECT * FROM users WHERE email = ?')
-    .get(typeof email === 'string' ? email.trim().toLowerCase() : '') as (UserRow & { password_hash: string }) | undefined;
-  if (!row || typeof password !== 'string' || !verifyPassword(password, row.password_hash)) {
-    return res.status(401).json({ error: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' });
-  }
-  setSessionCookie(res, row.id);
-  recordVisit(row.id, req.get('user-agent'), 'login');
-  res.json({ user: publicUser(getUser(row.id)!) });
+// ---- Anonymous registration ----
+app.get('/api/auth/me', (req, res) => {
+  const token = req.cookies?.[SESSION_COOKIE];
+  const visitor = visitorForToken(token);
+  if (!visitor?.registered) return res.status(401).json({ error: 'ยังไม่ได้ลงทะเบียน' });
+  recordVisit(visitor.id, req.get('user-agent'), 'visit');
+  renewSession(token);
+  setSessionCookie(res, token);
+  res.json({ user: publicUser(getUser(visitor.id)!) });
 });
 
+/** Only age range and gender ever reach the server. */
+app.post('/api/auth/register', only('ageRange', 'gender'), validProfile, (req, res) => {
+  const { ageRange, gender } = req.body;
+  // A valid session (also one from the old sign-in) proves this browser owns that history; anyone else starts empty.
+  const existing = visitorForToken(req.cookies?.[SESSION_COOKIE]);
+  let userId: number;
+  if (existing) {
+    userId = existing.id;
+    const limitKey = `restart:${userId}`;
+    if (isLimited(limitKey, REREGISTRATIONS_PER_USER)) return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
+    countAttempt(limitKey);
+    setDemographics(userId, ageRange, gender);
+  } else {
+    const limitKey = `start:${req.ip}`;
+    if (isLimited(limitKey, 100)) return res.status(429).json({ error: 'ลองใหม่อีกครั้งในภายหลัง' });
+    countAttempt(limitKey);
+    userId = Number(db.prepare(`INSERT INTO users (public_id, avatar, consent_at, age_range, gender) VALUES (?, ?, datetime('now'), ?, ?)`)
+      .run(randomUUID(), JSON.stringify(DEFAULT_AVATAR), ageRange, gender).lastInsertRowid);
+    setSessionCookie(res, createSession(userId));
+  }
+  countVisit(req, res, true);
+  // Sending the form again is not another sign-in: it is counted like a page view (once per 30 minutes).
+  recordVisit(userId, req.get('user-agent'), existing?.registered ? 'visit' : 'login');
+  res.status(existing?.registered ? 200 : 201).json({ user: publicUser(getUser(userId)!) });
+});
+
+/** Ends this browser's session. The next person to register starts with an empty history. */
 app.post('/api/auth/logout', (req, res) => {
   const token = req.cookies?.[SESSION_COOKIE];
   if (token) destroySession(token);
@@ -146,27 +238,26 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/auth/me', requireUser, (req: any, res) => {
-  const user = getUser(req.userId);
-  if (!user) return res.status(401).json({ error: 'กรุณาเข้าสู่ระบบ' });
-  recordVisit(user.id, req.get('user-agent'), 'visit');
-  res.json({ user: publicUser(user) });
-});
-
 // ---- Profile ----
-app.put('/api/profile', requireUser, (req: any, res) => {
-  const { displayName, avatar, notifyMood, sex } = req.body ?? {};
-  const user = getUser(req.userId)!;
-  const name = typeof displayName === 'string' && displayName.trim() ? displayName.trim().slice(0, 40) : user.display_name;
-  const nextAvatar = avatar !== undefined ? JSON.stringify(sanitizeAvatar(avatar)) : user.avatar;
-  const nextNotify = typeof notifyMood === 'boolean' ? (notifyMood ? 1 : 0) : user.notify_mood;
-  const nextSex = sex === 'male' || sex === 'female' ? sex : sex === null ? null : user.sex;
-  db.prepare('UPDATE users SET display_name = ?, avatar = ?, notify_mood = ?, sex = ? WHERE id = ?')
-    .run(name, nextAvatar, nextNotify, nextSex, req.userId);
+app.put('/api/profile', requireProfile, only('ageRange', 'gender'), validProfile, (req: any, res) => {
+  setDemographics(req.userId, req.body.ageRange, req.body.gender);
   res.json({ user: publicUser(getUser(req.userId)!) });
 });
 
-app.get('/api/me/export', requireUser, (req: any, res) => {
+app.put('/api/preferences', requireProfile, only('avatar', 'notifyMood'), (req: any, res) => {
+  const { avatar, notifyMood } = req.body;
+  if (avatar !== undefined && (avatar === null || typeof avatar !== 'object' || Array.isArray(avatar)
+      || Object.keys(avatar).some((k) => !Object.hasOwn(DEFAULT_AVATAR, k)))) {
+    return res.status(400).json({ error: 'ข้อมูลไม่ถูกต้อง' });
+  }
+  const user = getUser(req.userId)!;
+  const nextAvatar = avatar !== undefined ? JSON.stringify(sanitizeAvatar(avatar)) : user.avatar;
+  const nextNotify = typeof notifyMood === 'boolean' ? (notifyMood ? 1 : 0) : user.notify_mood;
+  db.prepare(`UPDATE users SET avatar = ?, notify_mood = ?, updated_at = datetime('now') WHERE id = ?`).run(nextAvatar, nextNotify, req.userId);
+  res.json({ user: publicUser(getUser(req.userId)!) });
+});
+
+app.get('/api/me/export', requireProfile, (req: any, res) => {
   const user = publicUser(getUser(req.userId)!);
   const results = (db.prepare('SELECT * FROM results WHERE user_id = ? ORDER BY created_at').all(req.userId) as ResultRow[]).map(publicResult);
   const moods = db.prepare('SELECT day, mood FROM moods WHERE user_id = ? ORDER BY day').all(req.userId);
@@ -174,14 +265,15 @@ app.get('/api/me/export', requireUser, (req: any, res) => {
   res.json({ exportedAt: new Date().toISOString(), user, results, moods });
 });
 
-app.delete('/api/me', requireUser, (req: any, res) => {
-  db.prepare('DELETE FROM users WHERE id = ?').run(req.userId);
+app.delete('/api/me', requireProfile, (req: any, res) => {
+  db.prepare('DELETE FROM users WHERE id = ? AND legacy_staff = 0').run(req.userId);
   res.clearCookie(SESSION_COOKIE, { path: '/' });
+  res.clearCookie(BROWSER_COOKIE, { path: '/' });
   res.json({ ok: true });
 });
 
 // ---- Results ----
-app.post('/api/results', requireUser, (req: any, res) => {
+app.post('/api/results', requireProfile, limitPerUser('result', RESULTS_PER_USER), only('assessmentId', 'answers', 'sex', 'attemptId'), (req: any, res) => {
   const { assessmentId, answers, sex } = req.body ?? {};
   const assessment = typeof assessmentId === 'string' ? getAssessment(assessmentId) : undefined;
   if (!assessment) return res.status(404).json({ error: 'ไม่พบแบบประเมิน' });
@@ -191,11 +283,10 @@ app.post('/api/results', requireUser, (req: any, res) => {
   const usedSex = assessment.askSex ? sex : null;
   const r = scoreAssessment(assessment, answers, usedSex);
   const info = db.prepare(
-    `INSERT INTO results (user_id, assessment_id, answers, sex, score, max_score, level, band_label, crisis, domains)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO results (user_id, assessment_id, answers, sex, score, max_score, level, band_label, crisis, domains, profile_gender)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(req.userId, assessment.id, JSON.stringify(answers), usedSex, r.score, r.max, r.band.level, r.band.label,
-    r.crisis ? 1 : 0, JSON.stringify(r.domains));
-  if (usedSex) db.prepare('UPDATE users SET sex = ? WHERE id = ? AND sex IS NULL').run(usedSex, req.userId);
+    r.crisis ? 1 : 0, JSON.stringify(r.domains), req.gender);
   const resultId = Number(info.lastInsertRowid);
   // Close the matching attempt. Clients that never opened one (older app versions) get a started+completed row,
   // so "completed" can never exceed "started" in the analytics.
@@ -212,7 +303,7 @@ app.post('/api/results', requireUser, (req: any, res) => {
   res.status(201).json({ result: publicResult(row) });
 });
 
-app.get('/api/results', requireUser, (req: any, res) => {
+app.get('/api/results', requireProfile, (req: any, res) => {
   const { assessmentId } = req.query;
   const rows = (typeof assessmentId === 'string'
     ? db.prepare('SELECT * FROM results WHERE user_id = ? AND assessment_id = ? ORDER BY created_at DESC, id DESC').all(req.userId, assessmentId)
@@ -220,19 +311,19 @@ app.get('/api/results', requireUser, (req: any, res) => {
   res.json({ results: rows.map(publicResult) });
 });
 
-app.get('/api/results/:id', requireUser, (req: any, res) => {
+app.get('/api/results/:id', requireProfile, (req: any, res) => {
   const row = db.prepare('SELECT * FROM results WHERE id = ? AND user_id = ?').get(Number(req.params.id), req.userId) as ResultRow | undefined;
   if (!row) return res.status(404).json({ error: 'ไม่พบผลการประเมิน' });
   res.json({ result: publicResult(row) });
 });
 
-app.delete('/api/results/:id', requireUser, (req: any, res) => {
+app.delete('/api/results/:id', requireProfile, (req: any, res) => {
   db.prepare('DELETE FROM results WHERE id = ? AND user_id = ?').run(Number(req.params.id), req.userId);
   res.json({ ok: true });
 });
 
 // ---- Attempts (start of a questionnaire; no answers are sent) ----
-app.post('/api/attempts', requireUser, (req: any, res) => {
+app.post('/api/attempts', requireProfile, limitPerUser('attempt', ATTEMPTS_PER_USER), only('assessmentId'), (req: any, res) => {
   const a = typeof req.body?.assessmentId === 'string' ? getAssessment(req.body.assessmentId) : undefined;
   if (!a) return res.status(404).json({ error: 'ไม่พบแบบประเมิน' });
   if (!isAssessmentEnabled(a.id)) return res.status(403).json({ error: 'แบบประเมินนี้ปิดให้บริการชั่วคราว' });
@@ -243,7 +334,7 @@ app.post('/api/attempts', requireUser, (req: any, res) => {
   res.status(open ? 200 : 201).json({ attemptId: id });
 });
 
-app.get('/api/assessments/availability', requireUser, (_req, res) => {
+app.get('/api/assessments/availability', (_req, res) => {
   res.json({ disabled: ASSESSMENTS.filter((a) => !isAssessmentEnabled(a.id)).map((a) => a.id) });
 });
 
@@ -251,7 +342,7 @@ app.get('/api/assessments/availability', requireUser, (_req, res) => {
 app.use('/api/admin', adminRouter);
 
 // ---- Mood & stats ----
-app.put('/api/moods/today', requireUser, (req: any, res) => {
+app.put('/api/moods/today', requireProfile, only('mood'), (req: any, res) => {
   const mood = req.body?.mood;
   if (!Number.isInteger(mood) || mood < 0 || mood > 4) return res.status(400).json({ error: 'ค่าอารมณ์ไม่ถูกต้อง' });
   db.prepare(`INSERT INTO moods (user_id, day, mood) VALUES (?, ?, ?)
@@ -259,7 +350,7 @@ app.put('/api/moods/today', requireUser, (req: any, res) => {
   res.json({ day: today(), mood });
 });
 
-app.get('/api/moods', requireUser, (req: any, res) => {
+app.get('/api/moods', requireProfile, (req: any, res) => {
   const rows = db.prepare('SELECT day, mood FROM moods WHERE user_id = ? ORDER BY day DESC LIMIT 60').all(req.userId);
   res.json({ moods: rows });
 });
@@ -276,7 +367,7 @@ function streakFor(userId: number): number {
   return streak;
 }
 
-app.get('/api/stats', requireUser, (req: any, res) => {
+app.get('/api/stats', requireProfile, (req: any, res) => {
   const total = (db.prepare('SELECT COUNT(*) AS n FROM results WHERE user_id = ?').get(req.userId) as { n: number }).n;
   const latest = db.prepare('SELECT * FROM results WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(req.userId) as ResultRow | undefined;
   const mood = db.prepare('SELECT mood FROM moods WHERE user_id = ? AND day = ?').get(req.userId, today()) as { mood: number } | undefined;
@@ -311,7 +402,10 @@ app.use((err: any, _req: any, res: any, _next: any) => {
   res.status(err?.status ?? 500).json({ error: 'เกิดข้อผิดพลาด กรุณาลองใหม่' });
 });
 
-bootstrapAdmins();
+checkStaffSettings();
+db.exec('DELETE FROM admin_sessions'); // a changed password takes effect on restart
+purgeAnalytics();
+setInterval(() => purgeAnalytics(), 86400_000).unref();
 
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, () => console.log(`MindEase API listening on :${port}`));

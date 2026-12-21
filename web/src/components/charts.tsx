@@ -121,7 +121,7 @@ export function LineChart({ labels, series, height = 230, format = fmtInt, yMax,
             <text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill={AXIS_TEXT}>{format(t)}</text>
           </g>
         ))}
-        {labels.map((l, i) => (i % every === 0 || i === labels.length - 1) && (
+        {labels.map((l, i) => ((i % every === 0 && labels.length - 1 - i >= every * 0.75) || i === labels.length - 1) && (
           <text key={i} x={x(i)} y={h - 8} textAnchor={labels.length > 1 && i === 0 ? 'start' : labels.length > 1 && i === labels.length - 1 ? 'end' : 'middle'} fontSize="11" fill={AXIS_TEXT}>{l}</text>
         ))}
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={h - B} stroke="#9AACC6" strokeDasharray="3 3" />}
@@ -303,6 +303,71 @@ export function ColumnChart({ labels, values, height = 160, highlight, ariaLabel
           );
         })}
       </svg>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/** Vertical columns for several series, side by side or stacked. null = hidden small group (not drawn). */
+export function SeriesColumns({ labels, series, mode, height = 240, ariaLabel, hiddenText = '<5' }: {
+  labels: string[]; series: LineSeries[]; mode: 'grouped' | 'stacked'; height?: number; ariaLabel: string; hiddenText?: string;
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const totals = labels.map((_, i) => mode === 'stacked'
+    ? series.reduce((s, x) => s + (x.values[i] ?? 0), 0)
+    : Math.max(0, ...series.map((x) => x.values[i] ?? 0)));
+  if (!totals.some((v) => v > 0)) return <div ref={ref}><EmptyChart /></div>;
+  const max = niceMax(Math.max(...totals));
+  const L = 34, T = 8;
+  const B = labels.length <= 12 && (width - L) / labels.length < 52 ? 48 : 28;
+  const slot = (width - L) / labels.length;
+  const inner = Math.max(2, slot * 0.72);
+  const h = (v: number) => (v / max) * (height - T - B);
+  // Narrow screens: slant a short list of labels so every column keeps its name.
+  const slant = labels.length <= 12 && slot < 52;
+  const every = slant ? 1 : Math.max(1, Math.ceil(labels.length / Math.max(2, Math.floor((width - L) / 52))));
+
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <Legend items={series} />
+      <svg width={width} height={height} role="img" aria-label={ariaLabel} style={{ display: 'block' }} onPointerLeave={() => setHover(null)}>
+        {[0, 0.5, 1].map((t) => (
+          <g key={t}>
+            <line x1={L} x2={width} y1={T + (1 - t) * (height - T - B)} y2={T + (1 - t) * (height - T - B)} stroke={GRID} />
+            <text x={L - 6} y={T + (1 - t) * (height - T - B) + 4} textAnchor="end" fontSize="11" fill={AXIS_TEXT}>{fmtInt(t * max)}</text>
+          </g>
+        ))}
+        {labels.map((label, i) => {
+          const x0 = L + i * slot + (slot - inner) / 2;
+          let stacked = 0;
+          return (
+            <g key={i} onPointerEnter={() => setHover(i)}>
+              <rect x={L + i * slot} y={T} width={slot} height={height - T - B} fill={hover === i ? '#F1F6FD' : 'transparent'} />
+              {series.map((s, k) => {
+                const v = s.values[i] ?? 0;
+                if (!v) return null;
+                const bw = mode === 'grouped' ? inner / series.length : inner;
+                const y = height - B - h(v) - (mode === 'stacked' ? h(stacked) : 0);
+                stacked += v;
+                return <rect key={s.name} x={x0 + (mode === 'grouped' ? k * bw : 0)} y={y} width={Math.max(1, bw - 1)} height={h(v)} fill={s.color} />;
+              })}
+              {i % every === 0 && (slant
+                ? <text transform={`translate(${L + i * slot + slot / 2 + 4} ${height - B + 10}) rotate(-45)`} textAnchor="end" fontSize="10" fill={AXIS_TEXT}>{label}</text>
+                : <text x={L + i * slot + slot / 2} y={height - 8} textAnchor="middle" fontSize="11" fill={AXIS_TEXT}>{label}</text>)}
+            </g>
+          );
+        })}
+      </svg>
+      {hover !== null && (
+        <div className="a-tip" style={{ left: Math.min(Math.max(L + hover * slot + slot / 2, 90), width - 90), top: 24 }}>
+          <b>{labels[hover]}</b>
+          {series.map((s) => (
+            <div key={s.name}><span style={{ background: s.color }} />{s.name}: {s.values[hover] === null ? hiddenText : fmtInt(s.values[hover]!)}</div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

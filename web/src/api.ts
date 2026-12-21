@@ -1,17 +1,20 @@
 import { useEffect } from 'react';
 import type { Level, Sex, DomainScore } from '../../shared/assessments.ts';
+import type { AgeRange, Gender } from '../../shared/profile.ts';
 import type { AvatarConfig } from './components/Avatar.tsx';
 
-export interface User {
-  id: number;
-  email: string;
-  displayName: string;
+export interface Profile {
+  /** Random anonymous user id. */
+  id: string;
+  ageRange: AgeRange;
+  gender: Gender;
+  /** Used to pick scoring bands (AUDIT-C); empty when the visitor chose not to say. */
   sex: Sex | null;
   avatar: AvatarConfig;
   notifyMood: boolean;
   consentAt: string;
   createdAt: string;
-  role: 'user' | 'analyst' | 'admin';
+  updatedAt: string;
 }
 
 export interface Result {
@@ -48,7 +51,8 @@ export async function request<T>(method: string, path: string, body?: unknown): 
     method,
     credentials: 'same-origin',
     cache: 'no-store',
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    // The server refuses changes without this header, which pages on other sites cannot add.
+    headers: { 'X-MindEase': '1', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined
   });
   const data = await res.json().catch(() => ({}));
@@ -56,15 +60,31 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   return data as T;
 }
 
+// Several effects can ask at once; share the work so one page load is recorded once.
+let pending: Promise<{ user: Profile | null }> | null = null;
+
+/** Records the page view, then reads who is signed in (null when not registered). */
+async function checkIn(): Promise<{ user: Profile | null }> {
+  await request('POST', '/visits', {}).catch(() => undefined);
+  try {
+    return await request<{ user: Profile }>('GET', '/auth/me');
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return { user: null };
+    throw e;
+  }
+}
+
 export const api = {
-  me: () => request<{ user: User }>('GET', '/auth/me'),
-  register: (body: { email: string; password: string; displayName: string; consent: boolean }) =>
-    request<{ user: User }>('POST', '/auth/register', body),
-  login: (body: { email: string; password: string }) => request<{ user: User }>('POST', '/auth/login', body),
-  logout: () => request<{ ok: true }>('POST', '/auth/logout'),
-  updateProfile: (body: Partial<{ displayName: string; avatar: AvatarConfig; notifyMood: boolean; sex: Sex | null }>) =>
-    request<{ user: User }>('PUT', '/profile', body),
-  deleteAccount: () => request<{ ok: true }>('DELETE', '/me'),
+  session: () => {
+    pending ??= checkIn().finally(() => { pending = null; });
+    return pending;
+  },
+  register: (body: { ageRange: AgeRange; gender: Gender }) => request<{ user: Profile }>('POST', '/auth/register', body),
+  updateProfile: (body: { ageRange: AgeRange; gender: Gender }) => request<{ user: Profile }>('PUT', '/profile', body),
+  updatePreferences: (body: Partial<{ avatar: AvatarConfig; notifyMood: boolean }>) =>
+    request<{ user: Profile }>('PUT', '/preferences', body),
+  logout: () => request<{ ok: true }>('POST', '/auth/logout', {}),
+  deleteData: () => request<{ ok: true }>('DELETE', '/me'),
   submitResult: (body: { assessmentId: string; answers: number[]; sex?: Sex | null; attemptId?: number }) =>
     request<{ result: Result }>('POST', '/results', body),
   results: (assessmentId?: string) =>
@@ -75,8 +95,6 @@ export const api = {
   startAttempt: (assessmentId: string) => request<{ attemptId: number }>('POST', '/attempts', { assessmentId }),
   availability: () => request<{ disabled: string[] }>('GET', '/assessments/availability')
 };
-
-export const isStaff = (u: User | null | undefined) => u?.role === 'admin' || u?.role === 'analyst';
 
 /** Runs `load` now, and again whenever the user comes back to this tab or window. */
 export function useLiveData(load: () => void, deps: unknown[] = []) {

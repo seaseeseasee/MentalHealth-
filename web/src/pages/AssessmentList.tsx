@@ -16,7 +16,7 @@ function matches(text: string, q: string) {
 }
 
 export function AssessmentList() {
-  const { user } = useAuth();
+  const { profile: user } = useAuth();
   const [filter, setFilter] = useState<CategoryId | 'all'>('all');
   const [query, setQuery] = useState('');
   const [disabled, setDisabled] = useState<string[]>([]);
@@ -34,6 +34,7 @@ export function AssessmentList() {
   return (
     <main className="screen">
       <header>
+        {!user && <Link to="/welcome" className="auth-back"><Icon name="back" size={18} />กลับหน้าแรก</Link>}
         <h1 className="h1">เลือกแบบประเมิน</h1>
         <p className="small muted" style={{ margin: '2px 0 0' }}>เลือกเรื่องที่อยากเช็กใจวันนี้</p>
       </header>
@@ -64,16 +65,16 @@ export function AssessmentList() {
                   <Link to={`/assessments/${a.id}`} className="row" style={{ padding: '12px 2px', textDecoration: 'none', color: 'var(--ink)' }}>
                     <AssessmentIcon id={a.id} icon={a.icon} />
                     <span className="grow">
-                      <span style={{ display: 'block', fontWeight: 600, fontSize: 15.5, lineHeight: 1.35 }}>
+                      <span style={{ display: 'block', fontWeight: 600, fontSize: '0.9688rem', lineHeight: 1.35 }}>
                         {a.name} <span className="muted" style={{ fontWeight: 400 }}>({a.code})</span>
                       </span>
-                      <span className="caption muted" style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <span className="caption muted" style={{ display: 'block', fontSize: '0.8125rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {a.items.length} ข้อ · ~{a.minutes} นาที · {a.intro}
                       </span>
                       {(answered > 0 || a.status === 'draft') && (
                         <span className="row" style={{ gap: 6, marginTop: 4 }}>
-                          {answered > 0 && <span className="chip level-mild" style={{ fontSize: 12, padding: '1px 8px' }}>ทำต่อ · ตอบแล้ว {answered}/{a.items.length}</span>}
-                          {a.status === 'draft' && <span className="chip" style={{ fontSize: 12, padding: '1px 8px', background: 'var(--sunken)', color: 'var(--muted)' }}>ฉบับทดลอง</span>}
+                          {answered > 0 && <span className="chip level-mild" style={{ fontSize: '0.75rem', padding: '1px 8px' }}>ทำต่อ · ตอบแล้ว {answered}/{a.items.length}</span>}
+                          {a.status === 'draft' && <span className="chip" style={{ fontSize: '0.75rem', padding: '1px 8px', background: 'var(--sunken)', color: 'var(--muted)' }}>ฉบับทดลอง</span>}
                         </span>
                       )}
                     </span>

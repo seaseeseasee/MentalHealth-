@@ -1,4 +1,6 @@
 FROM node:24-slim
+# Security fixes released since the base image was built.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 WORKDIR /app/api
 COPY api/package*.json ./
 RUN npm ci --omit=dev

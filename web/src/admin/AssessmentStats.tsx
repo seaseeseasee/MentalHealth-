@@ -52,7 +52,7 @@ export function AssessmentStats() {
 
           <ChartCard title="ตารางสรุปรายแบบประเมิน" subtitle="ไม่สำเร็จ = เริ่มแล้วไม่ส่งคำตอบภายใน 24 ชั่วโมง · กำลังทำ = เริ่มไม่ถึง 24 ชั่วโมง">
             <DataTable data={{
-              head: ['รหัส', 'ชื่อแบบประเมิน', 'สถานะ', 'เปิดใช้', 'เริ่มทำ', 'สำเร็จ', 'ผู้ทำ (คน)', 'ไม่สำเร็จ', 'กำลังทำ', 'อัตราสำเร็จ'],
+              head: ['รหัส', 'ชื่อแบบประเมิน', 'สถานะ', 'เปิดใช้', 'เริ่มทำ', 'สำเร็จ', 'โปรไฟล์ที่ทำ', 'ไม่สำเร็จ', 'กำลังทำ', 'อัตราสำเร็จ'],
               rows: d.rows.map((r) => [r.code, r.name, r.status === 'standard' ? 'มาตรฐาน' : 'ฉบับทดลอง', r.enabled ? 'เปิด' : 'ปิด',
                 r.started, r.completed, r.completedUsers, r.incomplete, r.inProgress, r.completionRate === null ? '—' : fmtPct(r.completionRate)])
             }} />

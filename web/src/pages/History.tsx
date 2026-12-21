@@ -121,13 +121,13 @@ export function History() {
                       <AssessmentIcon id={a.id} icon={a.icon} size={42} />
                       <div className="grow">
                         <div className="small muted">{a.name} ({a.code}) · ล่าสุด {thaiDate(latest.createdAt)}</div>
-                        <div style={{ fontFamily: 'var(--font-head)', fontSize: 30, lineHeight: 1.2, color: 'var(--lav-600)' }}>
-                          {latest.score}<span className="muted" style={{ fontSize: 15 }}> / {latest.max}</span>
+                        <div style={{ fontFamily: 'var(--font-head)', fontSize: '1.875rem', lineHeight: 1.2, color: 'var(--lav-600)' }}>
+                          {latest.score}<span className="muted" style={{ fontSize: '0.9375rem' }}> / {latest.max}</span>
                         </div>
                       </div>
                       <div className="stack" style={{ alignItems: 'flex-end', gap: 6 }}>
                         <LevelChip level={latest.level} label={latest.bandLabel} />
-                        {delta && <span className={`chip ${deltaClass}`} style={{ fontSize: 12 }}>{delta}</span>}
+                        {delta && <span className={`chip ${deltaClass}`} style={{ fontSize: '0.75rem' }}>{delta}</span>}
                       </div>
                     </div>
                     <div style={{ marginTop: 10, maxWidth: 520, marginLeft: 'auto', marginRight: 'auto' }}>
@@ -154,7 +154,7 @@ export function History() {
                       <Link key={id} to={`/results/${r.id}`} className="list-link" style={{ borderRadius: 18, padding: '10px 12px' }}>
                         <AssessmentIcon id={def.id} icon={def.icon} size={40} />
                         <span className="grow">
-                          <span style={{ display: 'block', fontWeight: 600, fontSize: 14.5 }}>{def.code} · {r.score}/{r.max}</span>
+                          <span style={{ display: 'block', fontWeight: 600, fontSize: '0.9063rem' }}>{def.code} · {r.score}/{r.max}</span>
                           <span className="caption muted">{thaiDate(r.createdAt)}</span>
                         </span>
                         <LevelChip level={r.level} label={r.bandLabel} />
@@ -181,12 +181,12 @@ export function History() {
                       <li key={r.id} style={{ borderTop: i === 0 ? 0 : '1px solid var(--sunken)' }}>
                         <Link to={`/results/${r.id}`} className="row" style={{ padding: '12px 2px', textDecoration: 'none', color: 'var(--ink)' }}>
                           <div style={{ width: 46, textAlign: 'center', flexShrink: 0 }}>
-                            <div style={{ fontFamily: 'var(--font-head)', fontSize: 19, lineHeight: 1.1, color: 'var(--heading)' }}>{d.getDate()}</div>
+                            <div style={{ fontFamily: 'var(--font-head)', fontSize: '1.1875rem', lineHeight: 1.1, color: 'var(--heading)' }}>{d.getDate()}</div>
                             <div className="caption muted">{thaiMonth(r.createdAt)} {String(d.getFullYear() + 543).slice(2)}</div>
                           </div>
                           {def && <AssessmentIcon id={def.id} icon={def.icon} size={38} />}
                           <div className="grow">
-                            <div style={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap' }}>{def?.code} · {r.score}/{r.max}</div>
+                            <div style={{ fontSize: '0.9375rem', fontWeight: 600, whiteSpace: 'nowrap' }}>{def?.code} · {r.score}/{r.max}</div>
                             <div className="caption muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{def?.name}</div>
                           </div>
                           <LevelChip level={r.level} label={r.bandLabel} />

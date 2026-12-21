@@ -4,3 +4,5 @@ data/
 .env
 *.db
 *.db-*
+# Database backups contain health data
+*.bak

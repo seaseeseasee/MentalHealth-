@@ -27,7 +27,7 @@ export function Welcome() {
             <a href="#assessments">แบบประเมิน</a>
             <a href="#before">ก่อนเริ่มประเมิน</a>
           </nav>
-          <Link to="/login" className="btn btn-primary landing-login">เข้าสู่ระบบ</Link>
+          <Link to="/start" className="btn btn-primary landing-login">เริ่มใช้งาน</Link>
         </div>
       </header>
 
@@ -57,9 +57,16 @@ export function Welcome() {
             </div>
 
             <div className="hero-cta">
-              <Link to="/register" className="btn btn-primary btn-lg">เริ่มทำแบบประเมิน <Icon name="arrow" size={20} strokeWidth={2.4} /></Link>
-              <span className="small">มีบัญชีแล้ว? <Link to="/login" style={{ fontWeight: 600 }}>เข้าสู่ระบบ</Link></span>
+              <Link to="/start" state={{ from: '/assessments' }} className="btn btn-primary btn-lg">เริ่มทำแบบประเมิน <Icon name="arrow" size={20} strokeWidth={2.4} /></Link>
+              <span className="small"><Link to="/assessments" style={{ fontWeight: 600 }}>ดูแบบประเมินทั้งหมดก่อน</Link></span>
             </div>
+
+            {/* Keep the lifetimes in step with the cookies set in api/src/server.ts. */}
+            <p className="cookie-note" role="note">
+              <b>การใช้คุกกี้</b> ตั้งแต่เปิดเว็บ เราใช้คุกกี้รหัสสุ่มเพื่อนับจำนวนผู้เข้าชม (ประจำเบราว์เซอร์ 400 วัน และรอบการเข้าชม 30 นาที)
+              เมื่อเริ่มใช้งานจะมีคุกกี้จำการใช้งานเพิ่ม (30 วัน) ไม่ใช้ IP หรือลักษณะเครื่องเพื่อระบุตัวคุณ ไม่มีคุกกี้ของบุคคลที่สาม
+              ลบได้จากการตั้งค่าเบราว์เซอร์
+            </p>
           </section>
         </div>
 

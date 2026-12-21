@@ -16,11 +16,11 @@ interface Draft {
 
 export const DRAFT_PREFIX = 'mindease:draft:';
 
-function draftKey(userId: number | undefined, id: string) {
+function draftKey(userId: string | undefined, id: string) {
   return `${DRAFT_PREFIX}${userId ?? 'anon'}:${id}`;
 }
 
-export function loadDraft(userId: number | undefined, id: string): Draft | null {
+export function loadDraft(userId: string | undefined, id: string): Draft | null {
   try {
     const raw = localStorage.getItem(draftKey(userId, id));
     return raw ? (JSON.parse(raw) as Draft) : null;
@@ -29,7 +29,7 @@ export function loadDraft(userId: number | undefined, id: string): Draft | null 
   }
 }
 
-function saveDraft(userId: number | undefined, id: string, draft: Draft | null) {
+function saveDraft(userId: string | undefined, id: string, draft: Draft | null) {
   try {
     if (draft) localStorage.setItem(draftKey(userId, id), JSON.stringify(draft));
     else localStorage.removeItem(draftKey(userId, id));
@@ -38,9 +38,12 @@ function saveDraft(userId: number | undefined, id: string, draft: Draft | null) 
   }
 }
 
-export function clearAllDrafts() {
+/** Removes unfinished answers from this browser, optionally keeping those of one profile. */
+export function clearAllDrafts(keepUserId?: string) {
   try {
-    Object.keys(localStorage).filter((k) => k.startsWith(DRAFT_PREFIX)).forEach((k) => localStorage.removeItem(k));
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith(DRAFT_PREFIX) && !(keepUserId !== undefined && k.startsWith(`${DRAFT_PREFIX}${keepUserId}:`)))
+      .forEach((k) => localStorage.removeItem(k));
   } catch {
     // ignore
   }
@@ -53,7 +56,7 @@ const SEX_OPTIONS: { label: string; value: Sex }[] = [
 
 export function Questionnaire() {
   const { id = '' } = useParams();
-  const { user } = useAuth();
+  const { profile: user } = useAuth();
   const navigate = useNavigate();
   const a = getAssessment(id);
 
@@ -138,7 +141,7 @@ export function Questionnaire() {
       <section className="card card-lg" style={{ padding: '16px 18px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <header className="row" style={{ gap: 6 }}>
           <BackButton to={`/assessments/${a.id}`} label="ออกจากแบบประเมิน (คำตอบถูกบันทึกไว้)" />
-          <h1 className="grow" style={{ fontSize: 17 }}>{a.name} ({a.code})</h1>
+          <h1 className="grow" style={{ fontSize: '1.0625rem' }}>{a.name} ({a.code})</h1>
           <span className="small muted" style={{ whiteSpace: 'nowrap' }}>{onSexStep ? 'เริ่มต้น' : `${index + 1} / ${total}`}</span>
         </header>
         <div className="progress" role="progressbar" aria-label="ความคืบหน้า" aria-valuemin={0} aria-valuemax={total} aria-valuenow={onSexStep ? 0 : index + 1}>
@@ -147,7 +150,7 @@ export function Questionnaire() {
         <div className="small muted" style={{ marginTop: 4 }}>
           {onSexStep ? 'ข้อมูลเบื้องต้น' : `ข้อ ${index + 1} / ${total} · ${a.prompt}`}
         </div>
-        <h2 id="qtext" style={{ fontSize: 23, lineHeight: 1.45, margin: '0 0 4px', color: 'var(--ink)' }}>{questionText}</h2>
+        <h2 id="qtext" style={{ fontSize: '1.4375rem', lineHeight: 1.45, margin: '0 0 4px', color: 'var(--ink)' }}>{questionText}</h2>
         <div role="radiogroup" aria-labelledby="qtext" className="stack" style={{ gap: 10 }}>
           {options.map((o, i) => {
             const selected = current === o.value;

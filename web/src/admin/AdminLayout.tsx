@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../auth.tsx';
+import { useStaff } from './staff.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { thaiDay, type RangeQuery } from './adminApi.ts';
 
@@ -15,13 +15,16 @@ const PRESETS: { id: Preset; label: string }[] = [
 ];
 
 const MENU = [
-  { to: '/admin', label: 'Dashboard ภาพรวม', icon: 'home', end: true },
-  { to: '/admin/users', label: 'สถิติผู้ใช้งาน', icon: 'users' },
-  { to: '/admin/assessments', label: 'สถิติแบบประเมิน', icon: 'tests' },
+  { to: '/admin', label: 'Overview ภาพรวม', icon: 'home', end: true },
+  { to: '/admin/analytics/users', label: 'User Analytics ผู้ใช้งาน', icon: 'users' },
+  { to: '/admin/analytics/assessments', label: 'Assessment Analytics แบบประเมิน', icon: 'tests' },
+  { to: '/admin/analytics/visitors', label: 'Visitor Analytics ผู้เข้าชม', icon: 'chart' },
+  { to: '/admin/overview', label: 'การดำเนินงาน', icon: 'history' },
+  { to: '/admin/users', label: 'สถิติการใช้งาน', icon: 'clock' },
+  { to: '/admin/assessments', label: 'เริ่มทำ / สำเร็จ', icon: 'check' },
   { to: '/admin/risk', label: 'วิเคราะห์ระดับความเสี่ยง', icon: 'shield' },
   { to: '/admin/reports', label: 'รายงานผล', icon: 'file' },
   { to: '/admin/assessment-config', label: 'จัดการแบบประเมิน', icon: 'pen' },
-  { to: '/admin/roles', label: 'ผู้ใช้งานและสิทธิ์', icon: 'lock' },
   { to: '/admin/settings', label: 'ตั้งค่าระบบ', icon: 'settings' }
 ];
 
@@ -54,7 +57,7 @@ export function rangeLabel(r: RangeQuery) {
 }
 
 export function AdminLayout() {
-  const { user } = useAuth();
+  const { staff: user, signOut } = useStaff();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -81,7 +84,8 @@ export function AdminLayout() {
 
   const search = params.toString() ? `?${params.toString()}` : '';
   const current = MENU.find((m) => (m.end ? location.pathname === m.to : location.pathname.startsWith(m.to))) ?? MENU[0];
-  const showRange = !['/admin/assessment-config', '/admin/roles', '/admin/settings'].includes(location.pathname);
+  // The four analytics pages have their own filters.
+  const showRange = !['/admin', '/admin/assessment-config', '/admin/settings'].includes(location.pathname) && !location.pathname.startsWith('/admin/analytics/');
 
   return (
     <Ctx.Provider value={{ range, preset, label: rangeLabel(range) }}>
@@ -99,7 +103,10 @@ export function AdminLayout() {
               </NavLink>
             ))}
           </nav>
-          <Link to="/home" className="admin-back"><Icon name="back" size={16} />กลับไปหน้าผู้ใช้</Link>
+          <Link to="/" className="admin-back"><Icon name="back" size={16} />กลับไปหน้าผู้ใช้</Link>
+          <button type="button" className="admin-back" style={{ marginTop: 0, background: 'none', border: 0, cursor: 'pointer', font: 'inherit', fontSize: '0.8438rem' }} onClick={signOut}>
+            <Icon name="logout" size={16} />ออกจากระบบ
+          </button>
         </aside>
 
         <div className="admin-main">
@@ -127,13 +134,13 @@ export function AdminLayout() {
               </div>
             )}
             {showRange && (
-              <Link to={'/admin/reports' + search} className="btn btn-primary no-print" style={{ minHeight: 44, fontSize: 15, padding: '0 18px' }}>
+              <Link to={'/admin/reports' + search} className="btn btn-primary no-print" style={{ minHeight: 44, fontSize: '0.9375rem', padding: '0 18px' }}>
                 <Icon name="download" size={18} />Export Report
               </Link>
             )}
             <div className="admin-account no-print">
-              <span>{(user?.displayName ?? '?').slice(0, 1)}</span>
-              <span><b>{user?.displayName}</b><small>{user?.role === 'admin' ? 'admin' : 'analyst'}</small></span>
+              <span>{user.role === 'admin' ? 'A' : 'V'}</span>
+              <span><b>{user.role === 'admin' ? 'ผู้ดูแลระบบ' : 'ผู้วิเคราะห์'}</b><small>{user.role}</small></span>
             </div>
           </header>
           <div className="admin-content">

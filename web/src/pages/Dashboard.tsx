@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getAssessment } from '../../../shared/assessments.ts';
-import { api, isStaff, thaiDate, useLiveData, type Stats } from '../api.ts';
-import { useAuth } from '../auth.tsx';
+import { api, thaiDate, useLiveData, type Stats } from '../api.ts';
+import { saveName, useLocalName } from '../localName.ts';
 import { Icon } from '../components/Icon.tsx';
 import { AssessmentCards } from '../components/AssessmentCards.tsx';
 import { AssessmentIcon, LevelChip } from '../components/ui.tsx';
@@ -22,8 +22,26 @@ function greeting(): string {
   return 'สวัสดีตอนเย็น';
 }
 
+/** Shown when the browser storage holding the name has been cleared. Saving stays on this device. */
+function NameCard() {
+  const [draft, setDraft] = useState('');
+  return (
+    <section className="card" style={{ marginTop: 16 }} aria-labelledby="name-card-h">
+      <h2 id="name-card-h" className="h2">อยากให้เราเรียกคุณว่าอะไร</h2>
+      <p className="small muted" style={{ margin: '2px 0 10px' }}>เก็บไว้ในเบราว์เซอร์นี้เท่านั้น</p>
+      <form className="row" style={{ flexWrap: 'wrap', gap: 8 }} onSubmit={(e) => { e.preventDefault(); saveName(draft); }}>
+        <label className="field grow" style={{ minWidth: 180 }}>
+          <span className="sr-only">ชื่อที่ต้องการให้เรียก</span>
+          <input id="preferred-name" autoComplete="off" maxLength={40} value={draft} onChange={(e) => setDraft(e.target.value)} />
+        </label>
+        <button className="btn btn-primary" style={{ minHeight: 44, fontSize: '0.9375rem' }} disabled={!draft.trim()}>บันทึกชื่อ</button>
+      </form>
+    </section>
+  );
+}
+
 export function Dashboard() {
-  const { user } = useAuth();
+  const name = useLocalName();
   const [stats, setStats] = useState<Stats | null>(null);
   const [mood, setMood] = useState<number | null>(null);
   const [savingMood, setSavingMood] = useState(false);
@@ -58,14 +76,9 @@ export function Dashboard() {
         <div className="hero-grid">
           <div className="hero-copy">
             <p className="hero-sub" style={{ color: 'var(--muted)', margin: '0 0 6px' }}>{greeting()}</p>
-            <h1 className="hero-title home-title">คุณ{user?.displayName}<br /><span>วันนี้ใจเป็นอย่างไร?</span></h1>
+            <h1 className="hero-title home-title">{name ? `คุณ${name}` : 'ยินดีต้อนรับ'}<br /><span>วันนี้ใจเป็นอย่างไร?</span></h1>
             <p className="hero-lead">ดูแลใจ…ให้แข็งแรง</p>
             <p className="hero-meta">เช็กใจด้วยแบบประเมิน หรือบันทึกอารมณ์ของวันนี้ได้ด้านล่าง</p>
-            {isStaff(user) && (
-              <Link to="/admin" className="chip" style={{ marginTop: 14, background: 'var(--lav-600)', color: '#fff', textDecoration: 'none', padding: '8px 14px' }}>
-                <Icon name="chart" size={16} />แดชบอร์ดผู้ดูแลระบบ
-              </Link>
-            )}
           </div>
           <div className="hero-art">
             <div className="hero-bubble">ยินดีต้อนรับกลับมา<br />วันนี้ดูแลใจไปด้วยกันนะ <span style={{ color: '#E5566F' }}>♥</span></div>
@@ -104,6 +117,8 @@ export function Dashboard() {
           <span className="small"><Link to="/history" style={{ fontWeight: 600 }}>ดูประวัติและแนวโน้ม</Link></span>
         </div>
       </section>
+
+      {!name && <NameCard />}
 
       <div className="home-row">
         <section className="card" aria-labelledby="mood-h">

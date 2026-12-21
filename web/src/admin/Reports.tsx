@@ -6,7 +6,7 @@ import { AdminState, useRange } from './AdminLayout.tsx';
 
 type ReportType = 'usage' | 'assessments' | 'risk';
 const REPORTS: { id: ReportType; title: string; desc: string }[] = [
-  { id: 'usage', title: 'รายงานการใช้งานระบบ', desc: 'การเข้าใช้ ผู้ใช้ไม่ซ้ำ ผู้ทำแบบประเมิน และสมาชิกใหม่ ต่อช่วงเวลา' },
+  { id: 'usage', title: 'รายงานการใช้งานระบบ', desc: 'การเข้าใช้ โปรไฟล์ที่เข้าใช้ ที่ทำแบบประเมิน และโปรไฟล์ใหม่ ต่อช่วงเวลา' },
   { id: 'assessments', title: 'รายงานสถิติแบบประเมิน', desc: 'เริ่มทำ ทำสำเร็จ ไม่สำเร็จ และอัตราสำเร็จ แยกตามแบบประเมิน' },
   { id: 'risk', title: 'รายงานภาพรวมระดับผลการประเมิน', desc: 'จำนวนและร้อยละในแต่ละระดับตามเกณฑ์ของแบบประเมิน (ข้อมูลคัดกรอง)' }
 ];
@@ -18,12 +18,12 @@ export function Reports() {
   const data = useAdminData(async () => {
     if (type === 'usage') {
       const u = await adminApi.users(range);
-      return { head: ['ช่วงเวลา', 'การเข้าใช้ (ครั้ง)', 'ผู้เข้าใช้ (คน)', 'ผู้ทำแบบประเมิน (คน)', 'สมาชิกใหม่ (คน)'], rows: u.series.map((s) => [periodLabel(s.period), s.visits, s.visitors, s.assessors, s.newUsers]) };
+      return { head: ['ช่วงเวลา', 'การเข้าใช้ (ครั้ง)', 'โปรไฟล์ที่เข้าใช้', 'โปรไฟล์ที่ทำแบบประเมิน', 'โปรไฟล์ใหม่'], rows: u.series.map((s) => [periodLabel(s.period), s.visits, s.visitors, s.assessors, s.newUsers]) };
     }
     if (type === 'assessments') {
       const a = await adminApi.assessments(range);
       return {
-        head: ['รหัส', 'ชื่อแบบประเมิน', 'สถานะ', 'เริ่มทำ', 'สำเร็จ', 'ผู้ทำ (คน)', 'ไม่สำเร็จ', 'อัตราสำเร็จ'],
+        head: ['รหัส', 'ชื่อแบบประเมิน', 'สถานะ', 'เริ่มทำ', 'สำเร็จ', 'โปรไฟล์ที่ทำ', 'ไม่สำเร็จ', 'อัตราสำเร็จ'],
         rows: a.rows.map((r) => [r.code, r.name, r.status === 'standard' ? 'มาตรฐาน' : 'ฉบับทดลอง', r.started, r.completed, r.completedUsers, r.incomplete, r.completionRate === null ? '—' : fmtPct(r.completionRate)])
       };
     }
@@ -57,14 +57,14 @@ export function Reports() {
         <div className="a-report-head">
           <div>
             <div className="a-muted small print-only">MindEase · ระบบประเมินสุขภาพจิตเบื้องต้น</div>
-            <h2 style={{ fontSize: 22 }}>{report.title}</h2>
+            <h2 style={{ fontSize: '1.375rem' }}>{report.title}</h2>
             <div className="a-sub">วันที่จัดทำ: {created} · ช่วงเวลาที่วิเคราะห์: {label}</div>
           </div>
           <div className="row no-print" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <a className="btn btn-secondary" style={{ minHeight: 44, fontSize: 15 }} href={adminApi.csvUrl(type, range)} download>
+            <a className="btn btn-secondary" style={{ minHeight: 44, fontSize: '0.9375rem' }} href={adminApi.csvUrl(type, range)} download>
               <Icon name="download" size={18} />Excel / CSV
             </a>
-            <button type="button" className="btn btn-primary" style={{ minHeight: 44, fontSize: 15 }} onClick={print}>
+            <button type="button" className="btn btn-primary" style={{ minHeight: 44, fontSize: '0.9375rem' }} onClick={print}>
               <Icon name="printer" size={18} />พิมพ์ / PDF
             </button>
           </div>
