@@ -1,24 +1,21 @@
+import './database.ts';
 // End-to-end checks for the analytics API against a throwaway database:
 // counts match what was created, staff-only access, small-cell suppression, attempt de-duplication.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
-import { ADMIN_PASSWORD, ANALYST_PASSWORD, Browser, removeDir, startServer, tempDir, type Server } from './helpers.ts';
+import { ADMIN_PASSWORD, ANALYST_PASSWORD, Browser, startServer, type Server } from './helpers.ts';
 
-const dir = tempDir('mindease-test-');
-const DB_PATH = join(dir, 'test.db');
 let server: Server;
 let base: string;
 
 const MOBILE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148';
 
 before(async () => {
-  server = await startServer({ DB_PATH, ADMIN_PASSWORD, ANALYST_PASSWORD });
+  server = await startServer({ ADMIN_PASSWORD, ANALYST_PASSWORD });
   base = server.base;
 });
 after(async () => {
   await server.stop();
-  removeDir(dir);
 });
 
 const PHQ_SEVERE = [3, 3, 3, 3, 3, 3, 3, 3, 0]; // 24 → ระดับรุนแรง, no crisis item

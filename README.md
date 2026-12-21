@@ -8,12 +8,38 @@
 - เจ้าหน้าที่เข้าแดชบอร์ดที่ `/admin` ด้วยรหัสผ่านจาก environment
 - รายละเอียดการออกแบบ ฐานข้อมูล API และนิยามตัวชี้วัด: [docs/anonymous-registration.md](docs/anonymous-registration.md)
 
-**ถ้ามีฐานข้อมูลจากเวอร์ชันเดิมอยู่แล้ว อ่านหัวข้อ "อัปเกรด" ก่อน** API จะไม่ยอมเริ่มจนกว่าจะ migrate
+## ตั้งค่า MariaDB ก่อนเปิด API
+
+ใช้ MariaDB 11.4 และ Node.js 24 ตามที่ทดสอบ สร้างฐานใหม่เพียงครั้งเดียวด้วยบัญชีผู้ดูแลใน MariaDB client ที่เปิดจากรากโปรเจกต์ ตัวอย่างใช้ชื่อ mindease_new เปลี่ยนให้ตรงกับ DB_NAME
+
+```sql
+CREATE DATABASE mindease_new CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+USE mindease_new;
+SOURCE database/schema.sql;
+SHOW TABLES;
+SELECT COUNT(*) FROM app_settings;
+```
+
+ตรวจว่ามี 14 ตารางและการตั้งค่า 3 แถว ชุดคำสั่งนี้ใช้กับฐานว่างเท่านั้น API ไม่สร้างหรือเปลี่ยนตารางเอง เก็บฐานเก่าแยกไว้ ไม่มีการคัดลอกข้อมูลหรือ session เดิม
+
+ให้ DBA สร้างบัญชี API ที่มี SELECT, INSERT, UPDATE, DELETE เฉพาะฐานนี้ ใช้เครือข่ายส่วนตัวหรือช่องทางเข้ารหัส ตั้งค่า DB_HOST, DB_PORT (3306), DB_USER, DB_PASSWORD, DB_NAME และ DB_CONNECTION_LIMIT (10) ผ่าน environment หรือเพิ่มเฉพาะค่าที่ขาดใน .env ที่รากโปรเจกต์ เก็บไฟล์นี้นอก Git ถ้าใช้ Compose ให้ใช้ชื่อโฮสต์ที่เข้าถึงได้จากคอนเทนเนอร์ ซึ่งต้องเชื่อมต่อ MariaDB ภายนอก
+
+### ตรวจสอบและรันโดยตรงจากรากโปรเจกต์
+
+```bash
+npm --prefix api ci
+npm --prefix api run build
+npm --prefix api test
+node --env-file-if-exists=.env api/src/migrate.ts status
+npm --prefix api start
+```
+
+build ตรวจ TypeScript แบบ noEmit เพราะ Node 24 รันไฟล์ .ts โดยตรง การทดสอบใช้ Docker สร้าง MariaDB ชั่วคราวบน loopback และใช้ข้อมูลจำลอง ตรวจ GET /api/health หลังเปิดบริการ ตั้ง COOKIE_SECURE=true เมื่อให้บริการผ่าน HTTPS การเริ่ม API ใหม่จะยกเลิก session เจ้าหน้าที่ทั้งหมดตามพฤติกรรมเดิม
 
 ## รันด้วย Docker
 
 ```bash
-cp .env.example .env      # แล้วใส่ ADMIN_PASSWORD
+test -e .env || cp .env.example .env  # เติมการตั้งค่าก่อนเปิดบริการ
 docker compose up -d --build
 ```
 
@@ -30,7 +56,7 @@ docker compose up -d --build
 
 เปลี่ยนรหัสผ่าน: แก้ `.env` แล้ว `docker compose up -d` (session เจ้าหน้าที่เดิมถูกยกเลิก)
 
-ข้อมูลเก็บใน SQLite บน volume `mindease_mindease-data` (`docker compose down -v` จะลบข้อมูลทั้งหมด)
+ดูรายละเอียดการเปลี่ยนฐานและผลทดสอบใน [รายงาน MariaDB](docs/mariadb.md)
 
 ## อัปเดตเพื่อความปลอดภัย
 
@@ -46,52 +72,17 @@ docker compose up -d
 
 ## สำรองข้อมูล
 
-```powershell
-powershell -File scripts\backup.ps1 -Destination D:\mindease-backup
-```
-
-รันได้ขณะเว็บทำงาน ไฟล์มีข้อมูลสุขภาพ ให้เก็บบนดิสก์ที่เข้ารหัสและจำกัดสิทธิ์ ตั้งให้ทำทุกวันด้วย Task Scheduler (สคริปต์ไม่ลบไฟล์เก่าให้):
+ใช้ mariadb-dump บนเครื่องสำรองข้อมูล โดยตั้งค่า host, port, user และ password ในกลุ่ม [client] ของ option file ที่จำกัดสิทธิ์อ่าน เก็บไฟล์นี้และสำเนาข้อมูลสุขภาพนอก repository บนดิสก์เข้ารหัส
 
 ```powershell
-schtasks /Create /SC DAILY /ST 02:00 /TN "MindEase backup" /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\path\to\MentalHealth\scripts\backup.ps1 -Destination D:\mindease-backup"
+powershell -File scripts\backup.ps1 -Destination D:\mindease-backup -DefaultsFile D:\private\backup.cnf -Database mindease_new
 ```
 
-ลองกู้คืนกับสำเนาเป็นระยะ: `DB_PATH=<สำเนา> node api/src/migrate.ts status`
+ทดสอบกู้คืนในฐานใหม่ที่ว่างด้วย MariaDB client โดยเลือกฐานปลายทางแล้วใช้ SOURCE ตามด้วย path ของไฟล์ .bak ที่สำรองสำเร็จ ตรวจจำนวนแถวและ API ในสภาพแวดล้อมทดสอบก่อนใช้งาน
 
 ## ก่อนเปิดให้เครื่องอื่นเข้าใช้
 
 ค่าเริ่มต้นรับเฉพาะเครื่องนี้ (`127.0.0.1`) **อย่าตั้ง `MINDEASE_BIND=0.0.0.0` จนกว่าจะมี HTTPS** และตั้ง `COOKIE_SECURE=true` แล้ว
-
-## อัปเกรดจากเวอร์ชันที่ใช้บัญชี
-
-migration ย้อนกลับด้วยการกู้ไฟล์สำรอง ลองกับสำเนาก่อน และขออนุมัติก่อนรันบน production
-บน Git Bash (Windows) ให้ `export MSYS_NO_PATHCONV=1` ก่อน
-
-```bash
-docker compose build
-docker compose stop api web
-M="docker compose run --rm --no-deps api node --disable-warning=ExperimentalWarning src/migrate.ts"
-$M status                                   # แสดงจำนวนรายการเท่านั้น
-$M backup /data/before-upgrade.bak
-docker compose cp api:/data/before-upgrade.bak ./before-upgrade.bak   # เก็บนอก volume (มีข้อมูลสุขภาพ)
-$M migrate                                  # สำรองอัตโนมัติอีกชุด และตรวจว่าจำนวนแถวไม่เปลี่ยน
-docker compose up -d
-```
-
-สิ่งที่เกิดกับข้อมูลเดิม
-
-- ผลประเมิน บันทึกอารมณ์ และ session อยู่ครบและผูกกับผู้ใช้เดิม
-- อีเมล ชื่อ และรหัสผ่านถูกย้ายออกจากตาราง `users` ไปตาราง `legacy_identities` ที่แอปไม่อ่าน
-- **ยังไม่ถูกลบ** จนกว่าจะสั่งเอง เมื่อได้รับอนุมัติแล้ว: `$M purge-identities` (ดูตัวอย่าง) แล้ว `$M purge-identities --confirm`
-- เบราว์เซอร์ที่ยังมี session เดิม (ภายใน 30 วัน) เลือกช่วงอายุและเพศแล้วใช้ประวัติเดิมต่อได้ เบราว์เซอร์อื่นเริ่มจากว่าง
-- บัญชีเจ้าหน้าที่เดิมใช้ไม่ได้แล้ว ให้ตั้ง `ADMIN_PASSWORD`
-
-กู้คืน (แล้วต้องรันโค้ดเวอร์ชันเดิม):
-
-```bash
-docker compose stop api web
-$M restore /data/before-upgrade.bak --confirm
-```
 
 ## คำขอของเจ้าของข้อมูล และการลบข้อมูลที่ไม่ใช้งาน
 
@@ -118,7 +109,7 @@ $D purge-inactive --days 365 --confirm     # ลบจริง เติม --i
 ```
 shared/assessments.ts   นิยามแบบประเมิน 9 ชุด + ฟังก์ชันให้คะแนน
 shared/profile.ts       ช่วงอายุและเพศที่ยอมรับ
-api/                    Node 24 + Express + node:sqlite
+api/                    Node 24 + Express + mysql2/promise + MariaDB
 web/                    React 18 + Vite + TypeScript, เสิร์ฟด้วย nginx และ proxy /api ไปที่ api
 ```
 
@@ -129,10 +120,10 @@ web/                    React 18 + Vite + TypeScript, เสิร์ฟด้�
 ## พัฒนาบนเครื่อง
 
 ```bash
-cd api && npm install && npm run dev     # http://localhost:3000 (ตั้ง ADMIN_PASSWORD ถ้าจะใช้แดชบอร์ด)
-cd web && npm install && npm run dev     # http://localhost:5180
-cd api && npm test
-cd web && npm run build
+npm --prefix api ci && npm --prefix api run dev     # http://localhost:3000 (ตั้ง ADMIN_PASSWORD ถ้าจะใช้แดชบอร์ด)
+npm --prefix web ci && npm --prefix web run dev     # http://localhost:5180
+npm --prefix api test
+npm --prefix web run build
 ```
 
 ## สถานะเนื้อหาแบบประเมิน

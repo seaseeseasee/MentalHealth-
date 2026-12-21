@@ -1,8 +1,5 @@
 // Shared test utilities: run the real server against a throwaway database and talk to it with a cookie jar.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ADMIN_PASSWORD = 'correct-horse-battery';
@@ -11,8 +8,6 @@ export const ANALYST_PASSWORD = 'analyst-read-only-pass';
 const src = (name: string) => fileURLToPath(new URL(`../src/${name}`, import.meta.url));
 const NODE_ARGS = ['--disable-warning=ExperimentalWarning'];
 
-export const tempDir = (prefix: string) => mkdtempSync(join(tmpdir(), prefix));
-export const removeDir = (dir: string) => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
 export function runScript(script: string, args: string[], env: Record<string, string>) {
   return spawnSync(process.execPath, [...NODE_ARGS, src(script), ...args], { env: { ...process.env, ...env }, encoding: 'utf8' });
@@ -36,7 +31,6 @@ export async function startServer(env: Record<string, string>): Promise<Server> 
   child.stderr?.on('data', (d) => { output += d; });
   const stop = () => new Promise<void>((resolve) => {
     if (child.exitCode !== null) return resolve();
-    // Wait for the server to exit: on Windows the database file stays locked until it does.
     child.once('exit', () => resolve());
     child.kill();
   });
