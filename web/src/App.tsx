@@ -5,7 +5,7 @@ import { BottomNav, Loading } from './components/ui.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { Start } from './pages/Start.tsx';
 import { AdminLogin } from './admin/AdminLogin.tsx';
-import { RequireStaff } from './admin/staff.tsx';
+import { AdminOnly, RequireStaff } from './admin/staff.tsx';
 import { DashboardHome } from './admin/analytics/DashboardHome.tsx';
 import { UserAnalytics } from './admin/analytics/UserAnalytics.tsx';
 import { AssessmentAnalytics } from './admin/analytics/AssessmentAnalytics.tsx';
@@ -25,6 +25,11 @@ import { AssessmentStats } from './admin/AssessmentStats.tsx';
 import { RiskAnalytics } from './admin/RiskAnalytics.tsx';
 import { Reports } from './admin/Reports.tsx';
 import { AssessmentConfig, Settings } from './admin/Manage.tsx';
+import { PublicDashboard } from './dashboard/PublicDashboard.tsx';
+import { StaffUsers } from './admin/StaffUsers.tsx';
+import { AuditLog } from './admin/AuditLog.tsx';
+import { SystemStatus } from './admin/SystemStatus.tsx';
+import { Account } from './admin/Account.tsx';
 
 function WithNav({ children }: { children: ReactNode }) {
   return (
@@ -80,6 +85,8 @@ export function App() {
         <Route path="/history" element={<WithNav><History /></WithNav>} />
         <Route path="/care" element={<WithNav><SelfCare /></WithNav>} />
         <Route path="/profile" element={<WithNav><Profile /></WithNav>} />
+        {/* Public statistics: aggregate figures only, no sign-in. */}
+        <Route path="/dashboard" element={<PublicDashboard />} />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/admin" element={<RequireStaff><AdminLayout /></RequireStaff>}>
           <Route index element={<DashboardHome />} />
@@ -93,6 +100,10 @@ export function App() {
           <Route path="reports" element={<Reports />} />
           <Route path="assessment-config" element={<AssessmentConfig />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="staff" element={<AdminOnly><StaffUsers /></AdminOnly>} />
+          <Route path="audit" element={<AdminOnly><AuditLog /></AdminOnly>} />
+          <Route path="system" element={<AdminOnly><SystemStatus /></AdminOnly>} />
+          <Route path="account" element={<Account />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

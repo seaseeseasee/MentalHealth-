@@ -1,0 +1,27 @@
+/* Public dashboard. Rem sizes and min() grids so it follows the reader's text size and fits narrow screens. */
+.pd { min-height: 100dvh; background: var(--cream); }
+.pd-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px clamp(16px, 3vw, 32px); background: #fff; border-bottom: 1px solid var(--line); }
+.pd-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--heading); text-decoration: none; font-family: var(--font-head); font-size: 1.125rem; }
+.pd-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.pd-links a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--lav-700); text-decoration: none; font-size: 0.9375rem; }
+.pd-links a:hover { text-decoration: underline; }
+.pd-main { max-width: 1280px; margin: 0 auto; padding: 20px clamp(16px, 3vw, 32px) 48px; display: flex; flex-direction: column; gap: 16px; }
+.pd-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.pd-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+.pd-delta { font-weight: 600; }
+.pd-delta.up { color: #1B7A50; }
+.pd-delta.down { color: #B43855; }
+.pd-assess { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.pd-a { border: 1px solid #EDF2F8; border-radius: 14px; padding: 14px; background: #FBFDFF; min-width: 0; overflow-wrap: break-word; }
+.pd-a-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pd-chip { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: var(--lav-50); color: var(--lav-700); }
+.pd-a-n { margin: 6px 0 10px; color: var(--muted); font-size: 0.9375rem; }
+.pd-a-hidden { margin: 0; color: var(--muted); font-size: 0.875rem; }
+.pd-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: #E8EEF6; }
+.pd-bar i { display: block; height: 100%; }
+.pd-legend { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8125rem; color: var(--ink); }
+.pd-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.exec-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px; margin-bottom: 12px; }
+.exec-summary div { background: #F7FAFE; border: 1px solid #EDF2F8; border-radius: 12px; padding: 8px 12px; min-width: 0; overflow-wrap: break-word; }
+.exec-summary span { display: block; color: var(--muted); font-size: 0.75rem; }
+.exec-summary b { display: block; margin-top: 2px; font-size: 0.9375rem; }

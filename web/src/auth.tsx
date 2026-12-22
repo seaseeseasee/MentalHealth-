@@ -22,7 +22,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [checked, setChecked] = useState(false);
   const { pathname } = useLocation();
-  const inAdmin = pathname === '/admin' || pathname.startsWith('/admin/');
+  // Both staff areas use their own cookies; they must not be counted as anonymous visits.
+  const inAdmin = pathname === '/admin' || pathname.startsWith('/admin/') ||
+    pathname === '/dashboard' || pathname.startsWith('/dashboard/');
 
   // On load, on every page change and when the tab regains focus. This is what records a visit, so staff pages
   // do not do it.

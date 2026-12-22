@@ -4,7 +4,31 @@ import type { Gender } from '../../../shared/profile.ts';
 import { request } from '../api.ts';
 
 export interface RangeQuery { from: string; to: string }
-export interface Staff { role: 'admin' | 'analyst' }
+/** username is null and system is true when signed in with the shared environment password. */
+export interface Staff { role: 'admin' | 'analyst'; username: string | null; system: boolean }
+
+export type StaffRole = 'admin' | 'staff';
+export interface StaffUser {
+  id: number; username: string; role: StaffRole; active: boolean;
+  createdAt: string; updatedAt: string; lastLoginAt: string | null; createdBy: string | null;
+}
+export interface StaffList {
+  items: StaffUser[]; total: number; page: number; limit: number;
+  counts: { total: number; active: number; disabled: number; admins: number; staff: number };
+}
+export interface AuditItem { id: number; action: string; detail: string | null; actor: string | null; createdAt: string }
+export interface AuditList { items: AuditItem[]; total: number; page: number; limit: number }
+export interface SystemStatus {
+  api: { ok: boolean; startedAt: string; uptimeSeconds: number; node: string };
+  database: { ok: boolean; latencyMs: number | null; version: string | null };
+  staff: { total: number; active: number; disabled: number };
+  data: { respondents: number; results: number } | null;
+}
+export type ReportKind = 'usage' | 'assessments' | 'risk';
+export interface ReportPreview {
+  type: ReportKind; range: RangeQuery; summary: Record<string, string | number | null>;
+  total: number; page: number; limit: number; head: string[]; rows: (string | number | null)[][];
+}
 
 export type GenderKey = Gender | 'unknown';
 type ByGender = Partial<Record<GenderKey, number | null>>;
@@ -96,7 +120,20 @@ const qs = (r: RangeQuery, extra: Record<string, string | undefined> = {}) => {
 
 export const adminApi = {
   me: () => request<{ staff: Staff }>('GET', '/admin/me'),
-  login: (password: string) => request<{ staff: Staff }>('POST', '/admin/login', { password }),
+  login: (password: string, username?: string) =>
+    request<{ staff: Staff }>('POST', '/admin/login', username ? { username, password } : { password }),
+  staffUsers: (q: Record<string, string>) => request<StaffList>('GET', `/admin/staff-users?${new URLSearchParams(q)}`),
+  createStaff: (body: { username: string; password: string; role: StaffRole }) => request<{ user: StaffUser }>('POST', '/admin/staff-users', body),
+  setStaffRole: (id: number, role: StaffRole) => request<{ user: StaffUser }>('PUT', `/admin/staff-users/${id}`, { role }),
+  setStaffActive: (id: number, active: boolean) => request<{ user: StaffUser }>('PATCH', `/admin/staff-users/${id}/status`, { active }),
+  resetStaffPassword: (id: number, password: string) => request<{ ok: true }>('POST', `/admin/staff-users/${id}/reset-password`, { password }),
+  changeMyPassword: (currentPassword: string, newPassword: string) => request<{ ok: true }>('POST', '/admin/me/password', { currentPassword, newPassword }),
+  auditLogs: (q: Record<string, string>) => request<AuditList>('GET', `/admin/audit-logs?${new URLSearchParams(q)}`),
+  system: () => request<SystemStatus>('GET', '/admin/system'),
+  reportPreview: (type: ReportKind, r: RangeQuery, assessmentId?: string) =>
+    request<ReportPreview>('GET', `/admin/reports/preview?${qs(r, { type, assessmentId, limit: '100' })}`),
+  reportUrl: (format: 'csv' | 'xlsx' | 'pdf', type: ReportKind, r: RangeQuery, assessmentId?: string) =>
+    `/api/admin/reports/export?${qs(r, { format, type, assessmentId })}`,
   logout: () => request<{ ok: true }>('POST', '/admin/logout', {}),
   dashboardOverview: () => request<DashboardOverview>('GET', '/admin/dashboard/overview'),
   dashboardUsers: (q: Record<string, string>) => request<UsersReport>('GET', `/admin/dashboard/users?${new URLSearchParams(q)}`),

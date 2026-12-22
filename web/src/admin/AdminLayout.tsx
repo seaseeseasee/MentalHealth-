@@ -2,6 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { useStaff } from './staff.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { ToastProvider } from '../components/toast.tsx';
 import { thaiDay, type RangeQuery } from './adminApi.ts';
 
 type Preset = 'today' | '7d' | '30d' | 'month' | 'year' | 'custom';
@@ -14,7 +15,7 @@ const PRESETS: { id: Preset; label: string }[] = [
   { id: 'custom', label: 'กำหนดเอง' }
 ];
 
-const MENU = [
+const MENU: { to: string; label: string; icon: string; end?: boolean; adminOnly?: boolean }[] = [
   { to: '/admin', label: 'Overview ภาพรวม', icon: 'home', end: true },
   { to: '/admin/analytics/users', label: 'User Analytics ผู้ใช้งาน', icon: 'users' },
   { to: '/admin/analytics/assessments', label: 'Assessment Analytics แบบประเมิน', icon: 'tests' },
@@ -25,8 +26,14 @@ const MENU = [
   { to: '/admin/risk', label: 'วิเคราะห์ระดับความเสี่ยง', icon: 'shield' },
   { to: '/admin/reports', label: 'รายงานผล', icon: 'file' },
   { to: '/admin/assessment-config', label: 'จัดการแบบประเมิน', icon: 'pen' },
-  { to: '/admin/settings', label: 'ตั้งค่าระบบ', icon: 'settings' }
+  { to: '/admin/settings', label: 'ตั้งค่าระบบ', icon: 'settings' },
+  { to: '/admin/staff', label: 'จัดการเจ้าหน้าที่', icon: 'user', adminOnly: true },
+  { to: '/admin/audit', label: 'ประวัติการใช้งาน', icon: 'history', adminOnly: true },
+  { to: '/admin/system', label: 'สถานะระบบ', icon: 'shield', adminOnly: true },
+  { to: '/admin/account', label: 'บัญชีของฉัน', icon: 'lock' }
 ];
+/** Pages with no date range. */
+const NO_RANGE = ['/admin', '/admin/assessment-config', '/admin/settings', '/admin/staff', '/admin/audit', '/admin/system', '/admin/account'];
 
 /** Today in Thailand, YYYY-MM-DD. */
 export function thaiToday(): string {
@@ -83,11 +90,13 @@ export function AdminLayout() {
   }
 
   const search = params.toString() ? `?${params.toString()}` : '';
-  const current = MENU.find((m) => (m.end ? location.pathname === m.to : location.pathname.startsWith(m.to))) ?? MENU[0];
+  const menu = MENU.filter((m) => !m.adminOnly || user.role === 'admin');
+  const current = menu.find((m) => (m.end ? location.pathname === m.to : location.pathname.startsWith(m.to))) ?? menu[0];
   // The four analytics pages have their own filters.
-  const showRange = !['/admin', '/admin/assessment-config', '/admin/settings'].includes(location.pathname) && !location.pathname.startsWith('/admin/analytics/');
+  const showRange = !NO_RANGE.includes(location.pathname) && !location.pathname.startsWith('/admin/analytics/');
 
   return (
+    <ToastProvider>
     <Ctx.Provider value={{ range, preset, label: rangeLabel(range) }}>
       <div className="admin">
         <aside className={`admin-side no-print${menuOpen ? ' open' : ''}`}>
@@ -97,7 +106,7 @@ export function AdminLayout() {
             <button type="button" className="admin-menu-btn" aria-label="เมนู" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}><Icon name="menu" /></button>
           </div>
           <nav aria-label="เมนูผู้ดูแลระบบ">
-            {MENU.map((m) => (
+            {menu.map((m) => (
               <NavLink key={m.to} to={m.to + search} end={m.end} onClick={() => setMenuOpen(false)}>
                 <Icon name={m.icon} size={18} />{m.label}
               </NavLink>
@@ -139,8 +148,8 @@ export function AdminLayout() {
               </Link>
             )}
             <div className="admin-account no-print">
-              <span>{user.role === 'admin' ? 'A' : 'V'}</span>
-              <span><b>{user.role === 'admin' ? 'ผู้ดูแลระบบ' : 'ผู้วิเคราะห์'}</b><small>{user.role}</small></span>
+              <span>{(user.username ?? (user.role === 'admin' ? 'A' : 'V')).slice(0, 1).toUpperCase()}</span>
+              <span><b>{user.username ?? (user.role === 'admin' ? 'ผู้ดูแลระบบ' : 'ผู้วิเคราะห์')}</b><small>{user.username ? (user.role === 'admin' ? 'ผู้ดูแลระบบ' : 'เจ้าหน้าที่') : 'รหัสผ่านร่วม'}</small></span>
             </div>
           </header>
           <div className="admin-content">
@@ -149,6 +158,7 @@ export function AdminLayout() {
         </div>
       </div>
     </Ctx.Provider>
+    </ToastProvider>
   );
 }
 

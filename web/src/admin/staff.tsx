@@ -30,3 +30,10 @@ export function RequireStaff({ children }: { children: ReactNode }) {
   };
   return <StaffContext.Provider value={{ staff, signOut }}>{children}</StaffContext.Provider>;
 }
+
+/** Pages only an administrator may open. The API refuses the same requests from other roles. */
+export function AdminOnly({ children }: { children: ReactNode }) {
+  const { staff } = useStaff();
+  if (staff.role !== 'admin') return <Navigate to="/admin" replace />;
+  return <>{children}</>;
+}
