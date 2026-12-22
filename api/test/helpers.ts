@@ -87,4 +87,5 @@ export class Browser {
   adminLogin(password = ADMIN_PASSWORD) {
     return this.call('POST', '/admin/login', { password });
   }
+
 }

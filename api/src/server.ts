@@ -9,6 +9,7 @@ import {
 import { getAssessment, validateAnswers, scoreAssessment, ASSESSMENTS } from '../../shared/assessments.ts';
 import { isAgeRange, isGender } from '../../shared/profile.ts';
 import { adminRouter } from './admin.ts';
+import { publicDashboardRouter } from './publicDashboard.ts';
 import { enabledMap, isAssessmentEnabled, recordVisit } from './analytics.ts';
 import { isOpenVisit, purgeAnalytics, touchVisit, VISIT_IDLE_MINUTES } from './dashboard.ts';
 import { randomToken, sha256 } from './password.ts';
@@ -364,6 +365,9 @@ app.get('/api/assessments/availability', async (_req, res) => {
 
 // ---- Admin (aggregate analytics; staff roles only) ----
 app.use('/api/admin', adminRouter);
+
+// ---- Public dashboard (aggregate figures only, no sign-in) ----
+app.use('/api/dashboard', publicDashboardRouter);
 
 // ---- Mood & stats ----
 app.put('/api/moods/today', requireProfile, only('mood'), async (req: any, res) => {

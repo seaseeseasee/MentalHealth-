@@ -6,6 +6,7 @@ COPY api/package*.json ./
 RUN npm ci --omit=dev
 COPY shared /app/shared
 COPY api/src ./src
+COPY api/fonts ./fonts
 ENV NODE_ENV=production PORT=3000
 USER node
 EXPOSE 3000
