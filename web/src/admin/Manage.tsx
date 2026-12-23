@@ -2,9 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { useStaff } from './staff.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { AssessmentIcon } from '../components/ui.tsx';
-import { ASSESSMENTS } from '../../../shared/assessments.ts';
+import { ASSESSMENTS, isCustomId, setCustomAssessments } from '../../../shared/assessments.ts';
 import { adminApi, useAdminData } from './adminApi.ts';
 import { AdminState } from './AdminLayout.tsx';
+import { AssessmentEditor } from './AssessmentEditor.tsx';
+import { useToast } from '../components/toast.tsx';
 
 function ReadOnlyNote() {
   return <div className="a-note"><Icon name="lock" size={16} />บัญชีผู้วิเคราะห์ข้อมูล (analyst) ดูได้อย่างเดียว การแก้ไขทำได้เฉพาะผู้ดูแลระบบ (admin)</div>;
@@ -16,6 +18,17 @@ export function AssessmentConfig() {
   const [rev, setRev] = useState(0);
   const [msg, setMsg] = useState('');
   const s = useAdminData(() => adminApi.assessmentSettings(), String(rev));
+  const toast = useToast();
+  const [editing, setEditing] = useState<string | 'new' | null>(null);
+  const custom = useAdminData(() => adminApi.customAssessments(), String(rev));
+  const resultsOf = (id: string) => custom.data?.items.find((i) => i.assessment.id === id)?.results ?? 0;
+
+  /** Keeps this browser's list in step so the new definition shows up without a reload. */
+  async function refreshRegistry() {
+    const r = await adminApi.customAssessments().catch(() => null);
+    if (r) setCustomAssessments(r.items.map((i) => i.assessment));
+    setRev((x) => x + 1);
+  }
 
   async function toggle(id: string, enabled: boolean) {
     setMsg('');
@@ -33,10 +46,24 @@ export function AssessmentConfig() {
       {!isAdmin && <ReadOnlyNote />}
       <div className="a-note">
         <Icon name="info" size={16} />
-        หน้านี้เปิด/ปิดการให้บริการเท่านั้น ข้อคำถามและเกณฑ์การแปลผลแก้ไขได้ที่ไฟล์ shared/assessments.ts โดยผ่านการตรวจทานของทีมคลินิก
+        แบบประเมินมาตรฐานแก้ได้เฉพาะที่ไฟล์ shared/assessments.ts โดยผ่านการตรวจทานของทีมคลินิก ส่วนแบบประเมินที่ผู้ดูแลระบบสร้างเอง (ฉบับทดลอง) เพิ่มและแก้ไขได้ในหน้านี้
         ผลการประเมินเดิมไม่ถูกลบเมื่อปิดใช้
       </div>
       {msg && <div className="a-note" role="status">{msg}</div>}
+      {isAdmin && editing === null && (
+        <div><button type="button" className="btn btn-primary" style={{ minHeight: 46, fontSize: '0.9375rem' }} onClick={() => setEditing('new')}>สร้างแบบประเมินใหม่</button></div>
+      )}
+      {editing !== null && (
+        <AssessmentEditor
+          key={editing}
+          existing={editing === 'new' ? undefined : ASSESSMENTS.find((x) => x.id === editing)}
+          results={editing === 'new' ? 0 : resultsOf(editing)}
+          onCancel={() => setEditing(null)}
+          onDone={() => { setEditing(null); void refreshRegistry(); }}
+          onSaved={(t) => toast.success(t)}
+          onError={(t) => toast.error(t)}
+        />
+      )}
       <AdminState error={s.error} loading={s.loading} hasData={!!s.data} />
       {s.data && (
         <section className="a-card" style={{ padding: 0 }}>
@@ -50,6 +77,7 @@ export function AssessmentConfig() {
                     <b>{a.name} ({a.code})</b>
                     <span className="a-muted small" style={{ display: 'block' }}>{a.items} ข้อ · ~{a.minutes} นาที · {a.source}</span>
                   </span>
+                  {isAdmin && isCustomId(a.id) && <button type="button" className="btn btn-secondary" style={{ minHeight: 40, fontSize: '0.875rem' }} onClick={() => { setEditing(a.id); window.scrollTo({ top: 0 }); }}>แก้ไข</button>}
                   <span className={`chip ${a.status === 'standard' ? 'level-good' : 'level-mild'}`}>{a.status === 'standard' ? 'มาตรฐาน' : 'ฉบับทดลอง'}</span>
                   <label className="a-switch">
                     <input type="checkbox" checked={a.enabled} disabled={!isAdmin} onChange={(e) => toggle(a.id, e.target.checked)} />

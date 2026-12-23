@@ -9,6 +9,8 @@ import {
 import { getAssessment, validateAnswers, scoreAssessment, ASSESSMENTS } from '../../shared/assessments.ts';
 import { isAgeRange, isGender } from '../../shared/profile.ts';
 import { adminRouter } from './admin.ts';
+import { publicDashboardRouter } from './publicDashboard.ts';
+import { loadCustomAssessments, publicCustomRouter } from './customAssessments.ts';
 import { enabledMap, isAssessmentEnabled, recordVisit } from './analytics.ts';
 import { isOpenVisit, purgeAnalytics, touchVisit, VISIT_IDLE_MINUTES } from './dashboard.ts';
 import { randomToken, sha256 } from './password.ts';
@@ -357,6 +359,8 @@ app.post('/api/attempts', requireProfile, limitPerUser('attempt', ATTEMPTS_PER_U
   res.status(open ? 200 : 201).json({ attemptId: id });
 });
 
+app.use('/api/assessments', publicCustomRouter);
+
 app.get('/api/assessments/availability', async (_req, res) => {
   const enabled = await enabledMap();
   res.json({ disabled: ASSESSMENTS.filter((a) => !enabled[a.id]).map((a) => a.id) });
@@ -364,6 +368,9 @@ app.get('/api/assessments/availability', async (_req, res) => {
 
 // ---- Admin (aggregate analytics; staff roles only) ----
 app.use('/api/admin', adminRouter);
+
+// ---- Public dashboard (aggregate figures only, no sign-in) ----
+app.use('/api/dashboard', publicDashboardRouter);
 
 // ---- Mood & stats ----
 app.put('/api/moods/today', requireProfile, only('mood'), async (req: any, res) => {
@@ -434,6 +441,8 @@ async function initialize() {
   await db.run('DELETE FROM sessions WHERE expires_at < UTC_TIMESTAMP()');
   await db.run('DELETE FROM admin_sessions'); // a changed password takes effect on restart
   await purgeAnalytics();
+  // A database from before this feature has no table yet: the built-in assessments still work.
+  await loadCustomAssessments().catch((e) => console.warn('Custom assessments not loaded:', (e as { code?: string }).code ?? 'error'));
 }
 
 for (let attempt = 1; ; attempt++) {

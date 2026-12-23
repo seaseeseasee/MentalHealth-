@@ -6,10 +6,6 @@ import { Welcome } from './pages/Welcome.tsx';
 import { Start } from './pages/Start.tsx';
 import { AdminLogin } from './admin/AdminLogin.tsx';
 import { RequireStaff } from './admin/staff.tsx';
-import { DashboardHome } from './admin/analytics/DashboardHome.tsx';
-import { UserAnalytics } from './admin/analytics/UserAnalytics.tsx';
-import { AssessmentAnalytics } from './admin/analytics/AssessmentAnalytics.tsx';
-import { VisitorAnalytics } from './admin/analytics/VisitorAnalytics.tsx';
 import { Dashboard } from './pages/Dashboard.tsx';
 import { AssessmentList } from './pages/AssessmentList.tsx';
 import { AssessmentDetail } from './pages/AssessmentDetail.tsx';
@@ -19,12 +15,12 @@ import { History } from './pages/History.tsx';
 import { SelfCare } from './pages/SelfCare.tsx';
 import { Profile } from './pages/Profile.tsx';
 import { AdminLayout } from './admin/AdminLayout.tsx';
-import { Overview } from './admin/Overview.tsx';
-import { UserStats } from './admin/UserStats.tsx';
-import { AssessmentStats } from './admin/AssessmentStats.tsx';
-import { RiskAnalytics } from './admin/RiskAnalytics.tsx';
 import { Reports } from './admin/Reports.tsx';
-import { AssessmentConfig, Settings } from './admin/Manage.tsx';
+import { Dashboard as AdminDashboard } from './admin/Dashboard.tsx';
+import { AssessmentManagement } from './admin/AssessmentManagement.tsx';
+import { UserManagement } from './admin/UserManagement.tsx';
+import { SystemSettings } from './admin/SystemSettings.tsx';
+import { PublicDashboard } from './dashboard/PublicDashboard.tsx';
 
 function WithNav({ children }: { children: ReactNode }) {
   return (
@@ -80,19 +76,26 @@ export function App() {
         <Route path="/history" element={<WithNav><History /></WithNav>} />
         <Route path="/care" element={<WithNav><SelfCare /></WithNav>} />
         <Route path="/profile" element={<WithNav><Profile /></WithNav>} />
+        {/* Public statistics: aggregate figures only, no sign-in. */}
+        <Route path="/dashboard" element={<PublicDashboard />} />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/admin" element={<RequireStaff><AdminLayout /></RequireStaff>}>
-          <Route index element={<DashboardHome />} />
-          <Route path="analytics/users" element={<UserAnalytics />} />
-          <Route path="analytics/assessments" element={<AssessmentAnalytics />} />
-          <Route path="analytics/visitors" element={<VisitorAnalytics />} />
-          <Route path="overview" element={<Overview />} />
-          <Route path="users" element={<UserStats />} />
-          <Route path="assessments" element={<AssessmentStats />} />
-          <Route path="risk" element={<RiskAnalytics />} />
+          <Route index element={<AdminDashboard />} />
+          <Route path="assessments" element={<AssessmentManagement />} />
+          <Route path="users" element={<UserManagement />} />
           <Route path="reports" element={<Reports />} />
-          <Route path="assessment-config" element={<AssessmentConfig />} />
-          <Route path="settings" element={<Settings />} />
+          <Route path="settings" element={<SystemSettings />} />
+          {/* Addresses from before the menu was reduced to five groups. */}
+          <Route path="analytics/users" element={<Navigate to="/admin?tab=users" replace />} />
+          <Route path="analytics/assessments" element={<Navigate to="/admin?tab=assessments" replace />} />
+          <Route path="analytics/visitors" element={<Navigate to="/admin?tab=visitors" replace />} />
+          <Route path="overview" element={<Navigate to="/admin?tab=performance" replace />} />
+          <Route path="risk" element={<Navigate to="/admin?tab=risk" replace />} />
+          <Route path="assessment-config" element={<Navigate to="/admin/assessments" replace />} />
+          <Route path="staff" element={<Navigate to="/admin/users" replace />} />
+          <Route path="audit" element={<Navigate to="/admin/settings?tab=audit" replace />} />
+          <Route path="system" element={<Navigate to="/admin/settings?tab=system" replace />} />
+          <Route path="account" element={<Navigate to="/admin/settings?tab=account" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

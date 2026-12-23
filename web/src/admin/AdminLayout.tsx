@@ -2,29 +2,25 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { useStaff } from './staff.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { ToastProvider } from '../components/toast.tsx';
 import { thaiDay, type RangeQuery } from './adminApi.ts';
 
-type Preset = 'today' | '7d' | '30d' | 'month' | 'year' | 'custom';
+type Preset = 'today' | '7d' | '30d' | 'month' | 'lastmonth' | 'year' | 'custom';
 const PRESETS: { id: Preset; label: string }[] = [
   { id: 'today', label: 'วันนี้' },
   { id: '7d', label: '7 วัน' },
   { id: '30d', label: '30 วัน' },
   { id: 'month', label: 'เดือนนี้' },
+  { id: 'lastmonth', label: 'เดือนก่อน' },
   { id: 'year', label: 'ปีนี้' },
   { id: 'custom', label: 'กำหนดเอง' }
 ];
 
-const MENU = [
-  { to: '/admin', label: 'Overview ภาพรวม', icon: 'home', end: true },
-  { to: '/admin/analytics/users', label: 'User Analytics ผู้ใช้งาน', icon: 'users' },
-  { to: '/admin/analytics/assessments', label: 'Assessment Analytics แบบประเมิน', icon: 'tests' },
-  { to: '/admin/analytics/visitors', label: 'Visitor Analytics ผู้เข้าชม', icon: 'chart' },
-  { to: '/admin/overview', label: 'การดำเนินงาน', icon: 'history' },
-  { to: '/admin/users', label: 'สถิติการใช้งาน', icon: 'clock' },
-  { to: '/admin/assessments', label: 'เริ่มทำ / สำเร็จ', icon: 'check' },
-  { to: '/admin/risk', label: 'วิเคราะห์ระดับความเสี่ยง', icon: 'shield' },
-  { to: '/admin/reports', label: 'รายงานผล', icon: 'file' },
-  { to: '/admin/assessment-config', label: 'จัดการแบบประเมิน', icon: 'pen' },
+const MENU: { to: string; label: string; icon: string; end?: boolean }[] = [
+  { to: '/admin', label: 'ภาพรวม', icon: 'home', end: true },
+  { to: '/admin/assessments', label: 'จัดการแบบประเมิน', icon: 'tests' },
+  { to: '/admin/users', label: 'จัดการผู้ใช้งาน', icon: 'users' },
+  { to: '/admin/reports', label: 'รายงาน', icon: 'file' },
   { to: '/admin/settings', label: 'ตั้งค่าระบบ', icon: 'settings' }
 ];
 
@@ -43,6 +39,10 @@ function presetRange(p: Preset): RangeQuery {
     case 'today': return { from: t, to: t };
     case '7d': return { from: shift(t, -6), to: t };
     case 'month': return { from: t.slice(0, 8) + '01', to: t };
+    case 'lastmonth': {
+      const end = shift(t.slice(0, 8) + '01', -1);
+      return { from: end.slice(0, 8) + '01', to: end };
+    }
     case 'year': return { from: t.slice(0, 5) + '01-01', to: t };
     default: return { from: shift(t, -29), to: t };
   }
@@ -82,12 +82,22 @@ export function AdminLayout() {
     setParams(next, { replace: true });
   }
 
-  const search = params.toString() ? `?${params.toString()}` : '';
-  const current = MENU.find((m) => (m.end ? location.pathname === m.to : location.pathname.startsWith(m.to))) ?? MENU[0];
-  // The four analytics pages have their own filters.
-  const showRange = !['/admin', '/admin/assessment-config', '/admin/settings'].includes(location.pathname) && !location.pathname.startsWith('/admin/analytics/');
+  // Menu links keep the chosen period but not the tab of the page being left.
+  const keep = new URLSearchParams(params);
+  keep.delete('tab'); keep.delete('a');
+  const search = keep.toString() ? `?${keep.toString()}` : '';
+  const menu = MENU;
+  const current = menu.find((m) => (m.end ? location.pathname === m.to : location.pathname.startsWith(m.to))) ?? menu[0];
+  // The period filter applies to the figure-based views; lists and settings have no period.
+  const tab = params.get('tab');
+  const showRange = location.pathname === '/admin'
+    ? tab !== 'users' // the user tab is a calendar-year view with its own year and month
+    : location.pathname === '/admin/reports' ||
+      (location.pathname === '/admin/assessments' && (tab === 'usage' || tab === 'duration')) ||
+      (location.pathname === '/admin/users' && tab === 'respondents');
 
   return (
+    <ToastProvider>
     <Ctx.Provider value={{ range, preset, label: rangeLabel(range) }}>
       <div className="admin">
         <aside className={`admin-side no-print${menuOpen ? ' open' : ''}`}>
@@ -97,7 +107,7 @@ export function AdminLayout() {
             <button type="button" className="admin-menu-btn" aria-label="เมนู" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}><Icon name="menu" /></button>
           </div>
           <nav aria-label="เมนูผู้ดูแลระบบ">
-            {MENU.map((m) => (
+            {menu.map((m) => (
               <NavLink key={m.to} to={m.to + search} end={m.end} onClick={() => setMenuOpen(false)}>
                 <Icon name={m.icon} size={18} />{m.label}
               </NavLink>
@@ -139,8 +149,8 @@ export function AdminLayout() {
               </Link>
             )}
             <div className="admin-account no-print">
-              <span>{user.role === 'admin' ? 'A' : 'V'}</span>
-              <span><b>{user.role === 'admin' ? 'ผู้ดูแลระบบ' : 'ผู้วิเคราะห์'}</b><small>{user.role}</small></span>
+              <span>{(user.username ?? (user.role === 'admin' ? 'A' : 'V')).slice(0, 1).toUpperCase()}</span>
+              <span><b>{user.username ?? (user.role === 'admin' ? 'ผู้ดูแลระบบ' : 'ผู้วิเคราะห์')}</b><small>{user.username ? (user.role === 'admin' ? 'ผู้ดูแลระบบ' : 'เจ้าหน้าที่') : 'รหัสผ่านร่วม'}</small></span>
             </div>
           </header>
           <div className="admin-content">
@@ -149,6 +159,7 @@ export function AdminLayout() {
         </div>
       </div>
     </Ctx.Provider>
+    </ToastProvider>
   );
 }
 

@@ -1,10 +1,9 @@
 // Filters and formatting shared by the four analytics pages.
-import { useState } from 'react';
 import { GENDERS } from '../../../../shared/profile.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { SERIES, fmtInt } from '../../components/charts.tsx';
-import { thaiToday } from '../AdminLayout.tsx';
-import { thaiDay, type GenderKey } from '../adminApi.ts';
+import { thaiToday, useRange } from '../AdminLayout.tsx';
+import { type GenderKey } from '../adminApi.ts';
 
 export const MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 export const MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -35,40 +34,17 @@ export const monthOptions = [{ value: '', label: 'ทุกเดือน' }, .
 export const genderOptions = [{ value: '', label: 'ทุกเพศ' }, ...GENDERS.map((g) => ({ value: g.id as string, label: g.label })),
   { value: 'unknown', label: 'ไม่มีข้อมูล (บัญชีเดิม)' }];
 
-export interface Period { mode: 'year' | 'range'; year: string; month: string; from: string; to: string }
+export interface Period { mode: 'range' }
 
-/** Year/month selectors, or a custom date range. Returns the API query and a readable label. */
+/** The date filter is the one in the page header, so every tab shows the same period. */
 export function usePeriod() {
-  const today = thaiToday();
-  const [p, setP] = useState<Period>({ mode: 'year', year: today.slice(0, 4), month: '', from: today.slice(0, 8) + '01', to: today });
-  const query: Record<string, string> = p.mode === 'year'
-    ? { year: p.year, ...(p.month ? { month: p.month } : {}) }
-    : { from: p.from, to: p.to };
-  const label = p.mode === 'year'
-    ? `${p.month ? MONTHS[Number(p.month) - 1] + ' ' : 'ปี '}${Number(p.year) + 543}`
-    : `${thaiDay(p.from)} – ${thaiDay(p.to)}`;
-  return { period: p, setPeriod: setP, query, label };
+  const { range, label } = useRange();
+  return { period: { mode: 'range' } as Period, setPeriod: (_p: Period) => undefined, query: { from: range.from, to: range.to } as Record<string, string>, label };
 }
 
-export function PeriodFields({ period, setPeriod }: { period: Period; setPeriod: (p: Period) => void }) {
-  const years = Array.from({ length: 5 }, (_, i) => thisYear() - i);
-  return (
-    <>
-      <Select label="ช่วงเวลาแบบ" value={period.mode} onChange={(mode) => setPeriod({ ...period, mode: mode as Period['mode'] })}
-        options={[{ value: 'year', label: 'ปี / เดือน' }, { value: 'range', label: 'ช่วงวันที่' }]} />
-      {period.mode === 'year' ? (
-        <>
-          <Select label="ปี" value={period.year} onChange={(year) => setPeriod({ ...period, year })} options={yearOptions(years)} />
-          <Select label="เดือน" value={period.month} onChange={(month) => setPeriod({ ...period, month })} options={monthOptions} />
-        </>
-      ) : (
-        <>
-          <label>ตั้งแต่<input type="date" value={period.from} max={period.to} onChange={(e) => e.target.value && setPeriod({ ...period, from: e.target.value })} /></label>
-          <label>ถึง<input type="date" value={period.to} min={period.from} onChange={(e) => e.target.value && setPeriod({ ...period, to: e.target.value })} /></label>
-        </>
-      )}
-    </>
-  );
+/** Kept so existing pages compile: the period is chosen once, in the page header. */
+export function PeriodFields(_props: { period: Period; setPeriod: (p: Period) => void }) {
+  return null;
 }
 
 export function Note({ children }: { children: React.ReactNode }) {

@@ -11,7 +11,16 @@ import '@fontsource/ibm-plex-sans-thai-looped/500.css';
 import '@fontsource/ibm-plex-sans-thai-looped/600.css';
 import './styles.css';
 
-createRoot(document.getElementById('root')!).render(
+import { setCustomAssessments } from '../../shared/assessments.ts';
+import { request } from './api.ts';
+
+// Assessments added by administrators are fetched before the first render so every page sees them like built-in ones.
+// If the request fails the built-in assessments still work.
+request<{ assessments: Parameters<typeof setCustomAssessments>[0] }>('GET', '/assessments/custom')
+  .then((r) => setCustomAssessments(r.assessments))
+  .catch(() => undefined)
+  .then(() => {
+  createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
@@ -19,4 +28,5 @@ createRoot(document.getElementById('root')!).render(
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>
-);
+  );
+  });

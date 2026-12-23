@@ -3,8 +3,6 @@ import { ASSESSMENTS } from '../../../shared/assessments.ts';
 import { AssessmentCards } from '../components/AssessmentCards.tsx';
 import { Icon } from '../components/Icon.tsx';
 
-const TOTAL_ITEMS = ASSESSMENTS.reduce((s, a) => s + a.items.length, 0);
-
 const FEATURES = [
   { icon: 'tests', bg: '#1E63C4', title: 'ประเมินง่าย', text: 'ตอบทีละข้อ ใช้ได้ทุกที่' },
   { icon: 'clock', bg: '#7A58D6', title: 'ใช้เวลาไม่นาน', text: 'ชุดละ 1–5 นาที' },
@@ -39,7 +37,7 @@ export function Welcome() {
                 <h1 className="hero-title">แบบประเมิน<br /><span>สุขภาพจิต</span></h1>
                 <p className="hero-lead">ดูแลใจ…ให้แข็งแรง</p>
                 <p className="hero-sub">เริ่มได้จากการประเมินตัวเอง</p>
-                <p className="hero-meta">แบบประเมิน {ASSESSMENTS.length} ด้าน รวม {TOTAL_ITEMS} ข้อคำถาม</p>
+                <p className="hero-meta">แบบประเมิน {ASSESSMENTS.length} ด้าน รวม {ASSESSMENTS.reduce((s, a) => s + a.items.length, 0)} ข้อคำถาม</p>
               </div>
               <div className="hero-art">
                 <div className="hero-bubble">สุขภาพจิตดี<br />เริ่มได้จากการดูแลใจ<br />ในทุกวัน <span style={{ color: '#E5566F' }}>♥</span></div>

@@ -857,3 +857,46 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: 500; margin: 0; line-he
   .a-switch { min-height: 44px; }
   .a-switch input, .switch { width: 24px; height: 24px; }
 }
+
+/* ---- Toast notifications ---- */
+.toasts { position: fixed; right: 16px; bottom: 16px; z-index: 100; display: flex; flex-direction: column; gap: 8px; width: min(380px, calc(100vw - 32px)); }
+.toast { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px; font-size: 0.9375rem; line-height: 1.45; box-shadow: 0 8px 24px rgba(15, 62, 138, 0.18); overflow-wrap: break-word; }
+.toast > span { flex: 1; min-width: 0; }
+.toast-success { background: var(--mint-50); color: #14532F; border: 1px solid var(--mint-200); }
+.toast-error { background: var(--rose-50); color: #6E2431; border: 1px solid #F3B6C4; }
+.toast button { border: 0; background: transparent; color: inherit; font-size: 1.25rem; line-height: 1; min-width: 28px; min-height: 28px; cursor: pointer; border-radius: 6px; }
+
+/* ---- Admin: staff accounts, dialogs, pager ---- */
+.a-filter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px 12px; margin-bottom: 12px; }
+.a-filter-row select, .a-filter-row input, .a-table select { min-height: 40px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; background: #fff; font: inherit; font-size: 0.9375rem; max-width: 100%; }
+.a-sm { min-height: 38px !important; padding: 0 12px !important; font-size: 0.875rem !important; }
+.a-status { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.8125rem; font-weight: 600; }
+.a-status.on { background: var(--mint-50); color: var(--mint-700); }
+.a-status.off { background: var(--rose-50); color: var(--rose-700); }
+.a-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; margin-top: 12px; font-size: 0.875rem; color: var(--muted); }
+.a-modal { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 30, 60, 0.45); overflow-y: auto; }
+.a-modal-card { width: min(100%, 460px); max-height: 100%; overflow-y: auto; background: #fff; border-radius: 18px; padding: 18px 20px; box-shadow: 0 20px 50px rgba(15, 30, 60, 0.3); }
+
+/* ---- Admin: tabs, insights, sortable headers ---- */
+.a-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 0 0 2px; border-bottom: 1px solid #DCE7F7; scrollbar-width: thin; }
+.a-tabs button { flex: 0 0 auto; min-height: 44px; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; background: transparent; font: inherit; font-size: 0.9375rem; color: #3A4B66; cursor: pointer; white-space: nowrap; }
+.a-tabs button[aria-selected='true'] { color: var(--heading); font-weight: 600; border-bottom-color: var(--lav-600); }
+.a-tabs button:hover { background: var(--lav-50); }
+.a-insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; }
+.a-insight { border: 1px solid #EDF2F8; border-left: 4px solid #B7C6DD; border-radius: 12px; padding: 10px 12px; background: #FBFDFF; min-width: 0; overflow-wrap: break-word; }
+.a-insight span { display: block; color: var(--muted); font-size: 0.8125rem; }
+.a-insight b { display: block; font-size: 1.25rem; margin: 2px 0; color: var(--heading); }
+.a-insight small { color: var(--muted); font-size: 0.8125rem; }
+.a-sort { border: 0; background: transparent; font: inherit; font-weight: 600; color: inherit; cursor: pointer; padding: 6px 0; min-height: 36px; white-space: nowrap; }
+.a-h3 { margin: 0 0 6px; font-size: 0.9375rem; }
+
+/* Assessment editor */
+.a-editor { display: flex; flex-direction: column; gap: 14px; }
+.a-fs { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.a-fs legend { padding: 0 6px; font-weight: 600; color: var(--heading); }
+.a-form textarea { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; background: #fff; font: inherit; font-size: 0.9375rem; color: var(--ink); max-width: 100%; min-width: 0; }
+.a-rowform { align-items: flex-end; }
+.a-band-edit { border-top: 1px dashed var(--line); padding-top: 10px; }
+.a-band-edit:first-of-type { border-top: 0; padding-top: 0; }
+.a-check span { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.a-check input { min-height: 0; min-width: 0; width: 20px; height: 20px; }

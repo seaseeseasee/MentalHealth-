@@ -4,7 +4,7 @@ import { CATEGORIES, bandsFor, getAssessment, maxScore } from '../../../shared/a
 import { api, useLiveData } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { ACCENTS, BackButton, LEVEL_FILLS } from '../components/ui.tsx';
+import { accentOf, BackButton, LEVEL_FILLS } from '../components/ui.tsx';
 import { loadDraft } from './Questionnaire.tsx';
 
 export function AssessmentDetail() {
@@ -19,7 +19,7 @@ export function AssessmentDetail() {
 
   if (!a) return <Navigate to="/assessments" replace />;
 
-  const acc = ACCENTS[a.id];
+  const acc = accentOf(a.id);
   const category = CATEGORIES.find((c) => c.id === a.category)!;
   const draft = loadDraft(user?.id, a.id);
   const answered = draft ? draft.answers.filter((v) => v !== null).length : 0;

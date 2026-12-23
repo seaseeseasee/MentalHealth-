@@ -273,30 +273,37 @@ export function StackedRows({ rows }: {
 
 // ---------------------------------------------------------------------------
 
-export function ColumnChart({ labels, values, height = 160, highlight, ariaLabel, color = SERIES[0] }: {
+export function ColumnChart({ labels, values, height = 160, highlight, ariaLabel, color = SERIES[0], format = fmtInt, tips, allColored }: {
   labels: string[]; values: number[]; height?: number; highlight?: number | null; ariaLabel: string; color?: string;
+  /** Formats axis ticks and hover text (default: whole numbers). */
+  format?: (n: number) => string;
+  /** Full hover text per column, replacing "label: value". */
+  tips?: string[];
+  /** Draw every column in the main colour instead of only the highlighted one. */
+  allColored?: boolean;
 }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   if (!values.some((v) => v > 0)) return <div ref={ref}><EmptyChart /></div>;
   const max = niceMax(Math.max(...values));
-  const L = 34, B = 22, T = 8;
+  const L = 48, B = 22, T = 8;
   const bw = (w - L) / values.length;
+  const barW = Math.min(Math.max(1, bw - 2), 72);
   return (
     <div ref={ref}>
       <svg width={w} height={height} role="img" aria-label={ariaLabel} style={{ display: 'block' }}>
         {[0, 0.5, 1].map((t) => (
           <g key={t}>
             <line x1={L} x2={w} y1={T + (1 - t) * (height - T - B)} y2={T + (1 - t) * (height - T - B)} stroke={GRID} />
-            <text x={L - 6} y={T + (1 - t) * (height - T - B) + 4} textAnchor="end" fontSize="11" fill={AXIS_TEXT}>{fmtInt(t * max)}</text>
+            <text x={L - 6} y={T + (1 - t) * (height - T - B) + 4} textAnchor="end" fontSize="11" fill={AXIS_TEXT}>{format(t * max)}</text>
           </g>
         ))}
         {values.map((v, i) => {
           const bh = (v / max) * (height - T - B);
           return (
             <g key={i}>
-              <rect x={L + i * bw + 1} y={height - B - bh} width={Math.max(1, bw - 2)} height={bh} rx={Math.min(4, bw / 3)}
-                fill={highlight === i ? color : '#9DBFEA'}>
-                <title>{`${labels[i]}: ${fmtInt(v)}`}</title>
+              <rect x={L + i * bw + (bw - barW) / 2} y={height - B - bh} width={barW} height={bh} rx={Math.min(4, bw / 3)}
+                fill={allColored || highlight === i ? color : '#9DBFEA'}>
+                <title>{tips?.[i] ?? `${labels[i]}: ${format(v)}`}</title>
               </rect>
               {(i % Math.ceil(values.length / 12) === 0) && <text x={L + i * bw + bw / 2} y={height - 6} textAnchor="middle" fontSize="11" fill={AXIS_TEXT}>{labels[i]}</text>}
             </g>

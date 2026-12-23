@@ -64,6 +64,15 @@ CREATE TABLE assessment_attempts (
   INDEX attempts_user (user_id, assessment_id, completed_at, started_at), INDEX (assessment_id, started_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
+-- Assessments added by administrators. The built-in assessments stay in shared/assessments.ts.
+CREATE TABLE custom_assessments (
+  id VARCHAR(32) PRIMARY KEY,
+  definition LONGTEXT NOT NULL,
+  created_by VARCHAR(40),
+  created_at DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP()),
+  updated_at DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP())
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
 CREATE TABLE usage_events (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT,
@@ -90,8 +99,9 @@ CREATE TABLE admin_audit (
   FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE,
   action VARCHAR(64) NOT NULL,
   detail TEXT,
+  actor VARCHAR(40),
   created_at DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP()),
-  INDEX (created_at)
+  INDEX (created_at), INDEX audit_action (action, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE legacy_identities (
@@ -121,9 +131,26 @@ CREATE TABLE visit_monthly (
   registered_visits INT NOT NULL, registered_visitors INT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
+-- Staff sign-in accounts. Respondents never appear here: they stay anonymous. 'staff' reads analytics and exports
+-- reports (the same access as the shared ANALYST_PASSWORD). 'admin' can also manage accounts and settings.
+CREATE TABLE staff_users (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  username VARCHAR(32) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  role VARCHAR(16) NOT NULL CHECK (role IN ('admin','staff')),
+  active TINYINT NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  created_at DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP()),
+  updated_at DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP()),
+  last_login_at DATETIME,
+  created_by VARCHAR(40),
+  INDEX (role, active), INDEX (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
 CREATE TABLE admin_sessions (
   token_hash CHAR(64) PRIMARY KEY,
   role VARCHAR(64) NOT NULL CHECK (role IN ('admin','analyst')),
+  staff_user_id INT,
+  FOREIGN KEY (staff_user_id) REFERENCES staff_users(id) ON DELETE CASCADE ON UPDATE CASCADE,
   expires_at DATETIME NOT NULL,
   INDEX (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

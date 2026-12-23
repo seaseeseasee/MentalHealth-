@@ -84,7 +84,7 @@ export function suppressGroup(counts: number[], min: number): (number | null)[] 
   return out;
 }
 
-function periodExpr(g: Granularity, col: string): string {
+export function periodExpr(g: Granularity, col: string): string {
   const fmt = g === 'day' ? '%Y-%m-%d' : g === 'month' ? '%Y-%m' : '%Y';
   return `DATE_FORMAT(${col} + INTERVAL 7 HOUR, '${fmt}')`;
 }
@@ -387,7 +387,7 @@ export async function activity() {
   const min = await minGroupSize();
   const since = (h: number) => sqlDate(new Date(Date.now() - h * 3600_000));
   // No names or addresses: role changes keep their detail in the audit table only.
-  const events = await db.all(`SELECT action, CASE WHEN action IN ('set_role', 'set_role_cli', 'create_staff_cli') THEN NULL ELSE detail END AS detail,
+  const events = await db.all(`SELECT action, CASE WHEN action IN ('set_role', 'set_role_cli', 'create_staff_cli') OR action LIKE 'staff\\_%' THEN NULL ELSE detail END AS detail,
       created_at FROM admin_audit ORDER BY created_at DESC, id DESC LIMIT 10`) as
     { action: string; detail: string | null; created_at: string }[];
   return {
@@ -422,7 +422,7 @@ export async function recordVisit(userId: number, userAgent: string | undefined,
   await tx.run(`INSERT INTO usage_events (user_id, type, device) VALUES (?, ?, ?)`, userId, type, deviceClass(userAgent));
 }
 
-/** Staff actions are recorded without any staff identity. */
-export async function audit(action: string, detail?: string, tx = db) {
-  await tx.run(`INSERT INTO admin_audit (admin_id, action, detail) VALUES (NULL, ?, ?)`, action, detail ?? null);
+/** Records a staff action. The actor is an account name, or 'system' for the shared environment password; never a password or an address. */
+export async function audit(action: string, detail?: string, tx = db, actor: string = 'system') {
+  await tx.run(`INSERT INTO admin_audit (admin_id, action, detail, actor) VALUES (NULL, ?, ?, ?)`, action, detail ?? null, actor);
 }

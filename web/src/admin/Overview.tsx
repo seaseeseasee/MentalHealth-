@@ -82,7 +82,7 @@ export function Overview() {
       </div>
 
       <div className="a-grid2">
-        <ChartCard title="สรุปรายแบบประเมิน" actions={<Link to={'/admin/assessments' + search} className="a-link-btn">ดูทั้งหมด ›</Link>}>
+        <ChartCard title="สรุปรายแบบประเมิน" actions={<Link to={'/admin' + search.replace(/^\??/, '?') + (search ? '&' : '') + 'tab=completion'} className="a-link-btn">ดูทั้งหมด ›</Link>}>
           {a.data && (
             <DataTable data={{
               head: ['แบบประเมิน', 'เริ่มทำ', 'สำเร็จ', 'ไม่สำเร็จ', 'อัตราสำเร็จ'],
@@ -95,7 +95,7 @@ export function Overview() {
         <ChartCard
           title="ภาพรวมระดับผลการประเมิน"
           subtitle="นับเฉพาะผลที่ทำสำเร็จ · จัดกลุ่มสีตามเกณฑ์ของแต่ละแบบ"
-          actions={<Link to={'/admin/risk' + search} className="a-link-btn">วิเคราะห์เพิ่มเติม ›</Link>}
+          actions={<Link to={'/admin' + search.replace(/^\??/, '?') + (search ? '&' : '') + 'tab=risk'} className="a-link-btn">วิเคราะห์เพิ่มเติม ›</Link>}
         >
           {k.data && (k.data.total ?? 0) > 0 ? (
             <Donut
