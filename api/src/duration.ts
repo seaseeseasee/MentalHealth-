@@ -27,15 +27,22 @@ const round = (v: number | null) => (v === null ? null : Math.round(v));
 
 export async function durationRows(r: Range) {
   const min = await minGroupSize();
-  const db_rows = await db.all(`SELECT assessment_id AS id, COUNT(*) AS attempts,
-      SUM(completed_at IS NOT NULL) AS completed,
-      SUM(${MEASURED}) AS measured,
-      AVG(CASE WHEN ${MEASURED} THEN ${D} END) AS avg_s,
-      MIN(CASE WHEN ${MEASURED} THEN ${D} END) AS min_s,
-      MAX(CASE WHEN ${MEASURED} THEN ${D} END) AS max_s,
-      SUM(completed_at IS NOT NULL AND ${D} < ${MIN_SECONDS}) AS unmeasured,
-      SUM(completed_at IS NOT NULL AND ${D} > ${MAX_SECONDS}) AS abnormal
-    FROM assessment_attempts WHERE started_at >= ? AND started_at < ? GROUP BY assessment_id`, r.fromUtc, r.toUtc) as Record<string, unknown>[];
+  // Attempts and the completion rate follow the start time. Time figures follow the completion time, so each
+  // completed attempt is counted once, in the range where it finished.
+  const S = 'started_at >= ? AND started_at < ?';
+  const C = 'completed_at >= ? AND completed_at < ?';
+  const M = `${MEASURED} AND ${C}`;
+  const db_rows = await db.all(`SELECT assessment_id AS id,
+      SUM(${S}) AS attempts,
+      SUM(${S} AND completed_at IS NOT NULL) AS completed,
+      SUM(${M}) AS measured,
+      AVG(CASE WHEN ${M} THEN ${D} END) AS avg_s,
+      MIN(CASE WHEN ${M} THEN ${D} END) AS min_s,
+      MAX(CASE WHEN ${M} THEN ${D} END) AS max_s,
+      SUM(completed_at IS NOT NULL AND ${C} AND ${D} < ${MIN_SECONDS}) AS unmeasured,
+      SUM(completed_at IS NOT NULL AND ${C} AND ${D} > ${MAX_SECONDS}) AS abnormal
+    FROM assessment_attempts WHERE (${S}) OR (${C}) GROUP BY assessment_id`,
+    ...Array(10).fill([r.fromUtc, r.toUtc]).flat()) as Record<string, unknown>[];
   const by = new Map(db_rows.map((x) => [String(x.id), x]));
   return ASSESSMENTS.map((a) => {
     const x = by.get(a.id);
@@ -73,23 +80,25 @@ export async function durationDetail(r: Range, id: string, g: Granularity) {
   let histogram: { label: string; from: number; to: number; count: number }[] | null = null;
   if (show) {
     const cases = BINS.map((b, i) => `SUM(CASE WHEN ${D} ${i === 0 ? '>=' : '>'} ${b.from} AND ${D} <= ${b.to} THEN 1 ELSE 0 END) AS b${i}`).join(', ');
-    const h = await db.get(`SELECT ${cases} FROM assessment_attempts WHERE assessment_id = ? AND started_at >= ? AND started_at < ? AND ${MEASURED}`,
+    const h = await db.get(`SELECT ${cases} FROM assessment_attempts WHERE assessment_id = ? AND completed_at >= ? AND completed_at < ? AND ${MEASURED}`,
       id, r.fromUtc, r.toUtc) as Record<string, unknown>;
     histogram = BINS.map((b, i) => ({ ...b, count: Number(h[`b${i}`] ?? 0) }));
   }
 
-  const p = periodExpr(g, 'started_at');
-  const t = await db.all(`SELECT ${p} AS k, COUNT(*) AS attempts, SUM(completed_at IS NOT NULL) AS completed,
-      SUM(${MEASURED}) AS measured, AVG(CASE WHEN ${MEASURED} THEN ${D} END) AS avg_s
+  const t = await db.all(`SELECT ${periodExpr(g, 'started_at')} AS k, COUNT(*) AS attempts, SUM(completed_at IS NOT NULL) AS completed
     FROM assessment_attempts WHERE assessment_id = ? AND started_at >= ? AND started_at < ? GROUP BY k`, id, r.fromUtc, r.toUtc) as Record<string, unknown>[];
+  const tc = await db.all(`SELECT ${periodExpr(g, 'completed_at')} AS k, COUNT(*) AS measured, AVG(${D}) AS avg_s
+    FROM assessment_attempts WHERE assessment_id = ? AND completed_at >= ? AND completed_at < ? AND ${MEASURED} GROUP BY k`, id, r.fromUtc, r.toUtc) as Record<string, unknown>[];
   const tm = new Map(t.map((x) => [String(x.k), x]));
+  const tcm = new Map(tc.map((x) => [String(x.k), x]));
   // A period with too few measured attempts shows no average, like the table.
   const trend = periodsBetween(r, g).map((period) => {
     const x = tm.get(period);
-    const measured = Number(x?.measured ?? 0);
+    const y = tcm.get(period);
+    const measured = Number(y?.measured ?? 0);
     return {
       period, attempts: Number(x?.attempts ?? 0), completed: Number(x?.completed ?? 0), measured,
-      avgSeconds: measured >= min ? round(n(x?.avg_s)) : null
+      avgSeconds: measured >= min ? round(n(y?.avg_s)) : null
     };
   });
 

@@ -1,7 +1,7 @@
 // The single place for system figures: summary cards, assessment insights and one tab per kind of analysis.
 // Every tab follows the date filter in the page header.
 import { Link } from 'react-router-dom';
-import { HBarList, fmtInt, fmtPct } from '../components/charts.tsx';
+import { ColumnChart, fmtInt, fmtPct } from '../components/charts.tsx';
 import { adminApi, fmtDuration, useAdminData } from './adminApi.ts';
 import { AdminState, Kpi, useRange } from './AdminLayout.tsx';
 import { TabBar, useTab, type TabDef } from './Tabs.tsx';
@@ -33,6 +33,55 @@ function Insight({ title, pick, unit, tone }: { title: string; pick: { code: str
   );
 }
 
+/** Seconds as minutes with one decimal, or hours once the value reaches an hour. */
+const axisTime = (s: number) => (s >= 3600 ? `${(s / 3600).toFixed(1)} ชม.` : s >= 120 ? `${(s / 60).toFixed(s % 60 === 0 ? 0 : 1)} น.` : `${Math.round(s)} วิ`);
+
+/** Average time per assessment, from completed attempts inside the selected range (completion time decides the range). */
+function AverageDuration() {
+  const { range } = useRange();
+  const d = useAdminData(() => adminApi.durations(range), `${range.from}|${range.to}`);
+  const rows = d.data?.rows ?? [];
+  const min = d.data?.minGroupSize ?? 5;
+  const withAvg = rows.filter((r) => r.avgSeconds !== null).sort((a, b) => b.avgSeconds! - a.avgSeconds!);
+  const cell = (s: number | null, r: { measured: number }) => (s !== null ? fmtDuration(s) : r.measured === 0 ? 'ไม่มีข้อมูล' : `<${min}`);
+  return (
+    <section className="a-card" aria-labelledby="avgdur-h">
+      <div className="a-card-head"><div style={{ marginRight: 'auto' }}>
+        <h2 id="avgdur-h">ระยะเวลาเฉลี่ยในการทำแบบประเมิน (Average Assessment Duration)</h2>
+        <div className="a-sub">คำนวณจากครั้งที่ทำสำเร็จซึ่งส่งผลภายในช่วงเวลาที่เลือกเท่านั้น (เวลาที่ผ่านไปจากเริ่มจนส่งคำตอบ) · ไม่นับครั้งที่ไม่มีเวลาเริ่มหรือเกิน 2 ชั่วโมง</div>
+      </div>
+      <Link className="a-link-btn" to="/admin/assessments?tab=duration">รายละเอียดเพิ่มเติม</Link></div>
+      <AdminState error={d.error} loading={d.loading} hasData={!!d.data} />
+      {d.data && (
+        <>
+          <div className="a-table-wrap">
+            <table className="a-table">
+              <thead><tr><th scope="col">แบบประเมิน</th><th scope="col">ทำสำเร็จ (ครั้ง)</th><th scope="col">ใช้คำนวณ (ครั้ง)</th><th scope="col">เฉลี่ย</th><th scope="col">ต่ำสุด</th><th scope="col">สูงสุด</th></tr></thead>
+              <tbody>
+                {[...rows].sort((a, b) => (b.avgSeconds ?? -1) - (a.avgSeconds ?? -1)).map((r) => (
+                  <tr key={r.id}>
+                    <th scope="row">{r.name} ({r.code})</th>
+                    <td>{fmtInt(r.completed)}</td><td>{fmtInt(r.measured)}</td>
+                    <td><b>{cell(r.avgSeconds, r)}</b></td><td>{cell(r.minSeconds, r)}</td><td>{cell(r.maxSeconds, r)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ marginTop: 14 }}>
+            <h3 className="a-h3">เปรียบเทียบเวลาเฉลี่ย (เรียงจากมากไปน้อย)</h3>
+            {withAvg.length === 0
+              ? <div className="a-empty">ไม่มีข้อมูลระยะเวลาเพียงพอในช่วงเวลานี้ (ต้องมีอย่างน้อย {min} ครั้งต่อแบบประเมิน)</div>
+              : <ColumnChart height={230} allColored ariaLabel="กราฟแท่งเวลาเฉลี่ยในการทำแบบประเมินแต่ละประเภท"
+                  labels={withAvg.map((r) => r.code)} values={withAvg.map((r) => r.avgSeconds!)} format={axisTime}
+                  tips={withAvg.map((r) => `${r.name} (${r.code}) · เฉลี่ย ${fmtDuration(r.avgSeconds)} · ต่ำสุด ${fmtDuration(r.minSeconds)} · สูงสุด ${fmtDuration(r.maxSeconds)} · คำนวณจาก ${fmtInt(r.measured)} ครั้ง`)} />}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Summary() {
   const { range } = useRange();
   const key = `${range.from}|${range.to}`;
@@ -54,6 +103,7 @@ function Summary() {
           <Kpi icon="pause" label="ไม่สำเร็จ / ยังไม่เสร็จ" value={fmtInt(notDone)} note={`ทิ้งไว้เกิน 24 ชม. ${fmtInt(ov.assessments.incomplete)} · กำลังทำ ${fmtInt(ov.assessments.inProgress)}`} tone="#DD5F26" />
         </section>
       )}
+      <AverageDuration />
       {i.data && (
         <section className="a-card" aria-labelledby="ins-h">
           <div className="a-card-head"><div style={{ marginRight: 'auto' }}><h2 id="ins-h">ข้อสังเกตจากการใช้งานแบบประเมิน</h2>
@@ -66,13 +116,6 @@ function Summary() {
             <Insight title="ใช้เวลาเฉลี่ยมากที่สุด" pick={i.data.longest} unit={fmtDuration} />
             <Insight title="ใช้เวลาเฉลี่ยน้อยที่สุด" pick={i.data.shortest} unit={fmtDuration} />
           </div>
-          {i.data.durations.length > 0 && (
-            <div style={{ marginTop: 14 }}>
-              <h3 className="a-h3">เปรียบเทียบเวลาเฉลี่ยของแต่ละแบบประเมิน (นาที)</h3>
-              <HBarList mainName="นาที" rows={[...i.data.durations].sort((a, b) => (b.avgSeconds ?? 0) - (a.avgSeconds ?? 0))
-                .map((d) => ({ label: d.code, value: Math.round(((d.avgSeconds ?? 0) / 60) * 10) / 10, note: fmtDuration(d.avgSeconds) }))} />
-            </div>
-          )}
         </section>
       )}
     </div>

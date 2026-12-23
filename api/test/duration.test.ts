@@ -28,6 +28,16 @@ async function attempt(assessmentId: string, duration: number | null) {
   await db.run(`UPDATE assessment_attempts SET started_at = completed_at - INTERVAL ? SECOND WHERE result_id = ?`, duration, resultId);
 }
 
+/** Started 20 minutes before Thai midnight and finished 10 minutes after it: it belongs to two different Thai days. */
+async function overMidnight(assessmentId: string) {
+  const user = await newUser();
+  const resultId = Number((await db.run(
+    `INSERT INTO results (user_id, assessment_id, answers, score, max_score, level, band_label) VALUES (?, ?, '[0]', 0, 15, 'good', 'ปกติ')`, user, assessmentId)).insertId);
+  const midnight = "(TIMESTAMP(DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR)) - INTERVAL 7 HOUR)";
+  await db.run(`INSERT INTO assessment_attempts (user_id, assessment_id, started_at, completed_at, result_id)
+    VALUES (?, ?, ${midnight} - INTERVAL 20 MINUTE, ${midnight} + INTERVAL 10 MINUTE, ?)`, user, assessmentId, resultId);
+}
+
 before(async () => {
   server = await startServer({ ADMIN_PASSWORD, ANALYST_PASSWORD });
   base = server.base;
@@ -35,6 +45,7 @@ before(async () => {
   await attempt('st5', null);          // started, never finished
   await attempt('st5', 0);             // completed without a recorded start (legacy path)
   await attempt('st5', 5 * 3600);      // away for hours: elapsed, not a real working time
+  for (let i = 0; i < 5; i++) await overMidnight('rq'); // finished today, started yesterday
   await attempt('phq9', 100);          // too few to show averages
   await attempt('phq9', 200);
 });
@@ -95,7 +106,7 @@ test('insights name the most used, best completion, worst completion and the lon
   assert.equal(i.mostUsed.id, 'st5');
   assert.equal(i.highestCompletion.id, 'st5', 'phq9 finished every attempt but has too few attempts to be ranked');
   assert.equal(i.highestIncomplete.id, 'st5');
-  assert.equal(i.longest.id, 'st5'); assert.equal(i.shortest.id, 'st5');
+  assert.equal(i.longest.id, 'rq', 'rq finished today after 30 minutes'); assert.equal(i.shortest.id, 'st5');
 });
 
 test('invalid ranges are refused', async () => {
@@ -117,4 +128,21 @@ test('the report and its exports include duration', async () => {
     const res = await fetch(`${base}/admin/reports/export?format=${f}&type=duration&${range}`, { headers: { cookie } });
     assert.equal(res.status, 200, f);
   }
+});
+
+test('time figures follow the completion time, so each attempt counts once in the range where it finished', async () => {
+  const b = await staff();
+  const rq = async (q: string) => (await b.call('GET', `/admin/assessments/duration?${q}`)).data.rows.find((r: any) => r.id === 'rq');
+  const yesterday = new Date(Date.now() + 7 * 3600_000 - 86400_000).toISOString().slice(0, 10);
+  const t = await rq(range);
+  assert.equal(t.measured, 5, 'finished today');
+  assert.equal(t.avgSeconds, 1800, '20 + 10 minutes elapsed');
+  assert.equal(t.attempts, 0, 'none of them started today');
+  const y = await rq(`from=${yesterday}&to=${yesterday}`);
+  assert.equal(y.attempts, 5, 'started yesterday');
+  assert.equal(y.measured, 0, 'not finished yesterday, so no time figure');
+  assert.equal(y.avgSeconds, null);
+  const both = await rq(`from=${yesterday}&to=${today}`);
+  assert.equal(both.measured, 5, 'never counted twice');
+  assert.equal(both.attempts, 5);
 });
