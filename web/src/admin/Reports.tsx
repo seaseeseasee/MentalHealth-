@@ -6,6 +6,7 @@ import { useToast } from '../components/toast.tsx';
 import { ASSESSMENTS } from '../../../shared/assessments.ts';
 import { adminApi, useAdminData, type ReportKind } from './adminApi.ts';
 import { AdminState, useRange } from './AdminLayout.tsx';
+import { ReportCharts } from './ReportCharts.tsx';
 
 const REPORTS: { id: ReportKind; title: string; desc: string }[] = [
   { id: 'usage', title: 'รายงานการใช้งานระบบ', desc: 'การเข้าใช้ โปรไฟล์ที่เข้าใช้ ที่ทำแบบประเมิน และโปรไฟล์ใหม่ ต่อช่วงเวลา' },
@@ -98,6 +99,7 @@ export function Reports() {
             <div className="exec-summary">
               {Object.entries(data.summary).map(([k, v]) => <div key={k}><span>{k}</span><b>{v === null ? '<5' : String(v)}</b></div>)}
             </div>
+            <ReportCharts type={type} range={range} data={data} />
             {data.rows.length === 0
               ? <div className="a-empty">ไม่มีข้อมูลในช่วงเวลาที่เลือก</div>
               : <DataTable data={{ head: data.head, rows: data.rows.map((r) => r.map((c) => (c === null ? '<5' : c))) }} />}

@@ -64,6 +64,15 @@ CREATE TABLE assessment_attempts (
   INDEX attempts_user (user_id, assessment_id, completed_at, started_at), INDEX (assessment_id, started_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
+-- Assessments added by administrators. The built-in assessments stay in shared/assessments.ts.
+CREATE TABLE custom_assessments (
+  id VARCHAR(32) PRIMARY KEY,
+  definition LONGTEXT NOT NULL,
+  created_by VARCHAR(40),
+  created_at DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP()),
+  updated_at DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP())
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
 CREATE TABLE usage_events (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT,

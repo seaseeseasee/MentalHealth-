@@ -7,6 +7,7 @@ import {
 } from './auth.ts';
 import { spendPasswordTime, verifyPassword } from './password.ts';
 import { staffRouter } from './staff.ts';
+import { customAdminRouter } from './customAssessments.ts';
 import { buildReport, LEVEL_TH, toCsv, type ReportType } from './reports.ts';
 import { buildXlsx } from './xlsx.ts';
 import { assessmentInsights, durationDetail, durationOverview } from './duration.ts';
@@ -151,6 +152,7 @@ adminRouter.get('/me', async (req: any, res) => res.json({ staff: { role: req.ro
 
 // Accounts, audit log, system status, own password.
 adminRouter.use(staffRouter);
+adminRouter.use(customAdminRouter);
 
 // ---- Dashboard: users, assessments, visitors ----
 /** An optional whole number within bounds; null means the input is invalid. */

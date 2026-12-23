@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Level } from '../../../shared/assessments.ts';
+import type { Assessment, Level } from '../../../shared/assessments.ts';
 import type { Gender } from '../../../shared/profile.ts';
 import { request } from '../api.ts';
 
@@ -172,6 +172,9 @@ export const adminApi = {
   printed: (type: string) => request<{ ok: true }>('POST', '/admin/reports/printed', { type }),
   assessmentSettings: () => request<{ assessments: { id: string; code: string; name: string; status: 'standard' | 'draft'; source: string; items: number; minutes: number; enabled: boolean }[] }>('GET', '/admin/assessment-settings'),
   setAssessmentEnabled: (id: string, enabled: boolean) => request<{ ok: true }>('PUT', `/admin/assessment-settings/${id}`, { enabled }),
+  customAssessments: () => request<{ items: { assessment: Assessment; results: number }[] }>('GET', '/admin/custom-assessments'),
+  createCustomAssessment: (body: unknown) => request<{ assessment: Assessment }>('POST', '/admin/custom-assessments', body),
+  updateCustomAssessment: (id: string, body: unknown) => request<{ assessment: Assessment }>('PUT', `/admin/custom-assessments/${encodeURIComponent(id)}`, body),
   settings: () => request<{ minGroupSize: number }>('GET', '/admin/settings'),
   setSettings: (minGroupSize: number) => request<{ ok: true }>('PUT', '/admin/settings', { minGroupSize })
 };

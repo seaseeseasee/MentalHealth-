@@ -31,6 +31,16 @@ try {
     await db.run('ALTER TABLE admin_audit ADD COLUMN IF NOT EXISTS actor VARCHAR(40) NULL');
     await db.run('ALTER TABLE admin_audit ADD INDEX IF NOT EXISTS audit_action (action, created_at)');
     console.log('staff accounts are ready');
+  } else if (cmd === 'add-custom-assessments') {
+    // Additive and repeatable: one new table for administrator-defined assessments. Needs DDL rights, like add-staff-accounts.
+    await db.run(`CREATE TABLE IF NOT EXISTS custom_assessments (
+      id VARCHAR(32) PRIMARY KEY,
+      definition LONGTEXT NOT NULL,
+      created_by VARCHAR(40),
+      created_at DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP()),
+      updated_at DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP())
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`);
+    console.log('custom assessments are ready');
   } else if (cmd === 'purge-identities') {
     console.log(await db.get('SELECT COUNT(*) AS identities FROM legacy_identities'));
     if (flag === '--confirm') {
@@ -40,7 +50,7 @@ try {
       });
     } else console.log('Preview only. Use --confirm to erase legacy identities.');
   } else {
-    console.error('Usage: node src/migrate.ts status | add-staff-accounts | purge-identities [--confirm]');
+    console.error('Usage: node src/migrate.ts status | add-staff-accounts | add-custom-assessments | purge-identities [--confirm]');
     process.exitCode = 1;
   }
 } catch {

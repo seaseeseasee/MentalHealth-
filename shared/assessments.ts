@@ -438,3 +438,103 @@ export function scoreAssessment(a: Assessment, answers: number[], sex?: Sex | nu
   });
   return { score, max: maxScore(a), band, crisis, domains };
 }
+
+// ---------------------------------------------------------------------------
+// Assessments added by administrators. They live in the database and are loaded into ASSESSMENTS at start-up (API)
+// and page load (web), so the rest of the code treats them like the built-in ones. They are always marked as
+// trial versions ("draft"): only the built-in, reviewed assessments are "standard".
+
+export const CUSTOM_ICONS = ['smile', 'heart', 'bulb', 'shield', 'sprout', 'star', 'cloud', 'moon', 'body', 'chat', 'book', 'wave'];
+export const LEVELS_ORDER: Level[] = ['good', 'mild', 'moderate', 'severe'];
+const BUILTIN_IDS = new Set(ASSESSMENTS.map((a) => a.id));
+export const isBuiltinId = (id: string) => BUILTIN_IDS.has(id);
+const customIds = new Set<string>();
+
+/** Replaces the administrator-defined assessments in the shared list (built-in ones are never touched). */
+export function setCustomAssessments(list: Assessment[]): void {
+  for (let i = ASSESSMENTS.length - 1; i >= 0; i--) if (customIds.has(ASSESSMENTS[i].id)) ASSESSMENTS.splice(i, 1);
+  customIds.clear();
+  for (const a of list) {
+    if (BUILTIN_IDS.has(a.id)) continue;
+    customIds.add(a.id);
+    ASSESSMENTS.push(a);
+  }
+}
+export const isCustomId = (id: string) => customIds.has(id);
+
+const KEYS = ['id', 'code', 'name', 'category', 'icon', 'minutes', 'source', 'intro', 'prompt', 'scale', 'items', 'direction', 'bands'];
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown, min: number, max: number): string | null => {
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  return s.length >= min && s.length <= max && !/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(s) ? s : null;
+};
+const int = (v: unknown, min: number, max: number): number | null =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null;
+
+/**
+ * Checks and normalises an assessment typed in by an administrator. Returns the assessment or a Thai error message.
+ * The score bands must cover 0 .. maximum score with no gap and no overlap, so every possible score gets a result.
+ */
+export function validateCustomAssessment(input: unknown): { value: Assessment } | { error: string } {
+  if (!isObj(input)) return { error: 'ข้อมูลไม่ถูกต้อง' };
+  if (Object.keys(input).some((k) => !KEYS.includes(k))) return { error: 'มีข้อมูลที่ระบบไม่รู้จัก' };
+
+  const id = typeof input.id === 'string' && /^[a-z][a-z0-9_]{2,31}$/.test(input.id) ? input.id : null;
+  if (!id) return { error: 'รหัสระบบต้องเป็น a-z 0-9 _ ขึ้นต้นด้วยตัวอักษร ยาว 3–32 ตัว' };
+  const code = str(input.code, 2, 16); if (!code) return { error: 'รหัสย่อต้องยาว 2–16 ตัวอักษร' };
+  const name = str(input.name, 2, 100); if (!name) return { error: 'ชื่อแบบประเมินต้องยาว 2–100 ตัวอักษร' };
+  const source = str(input.source, 1, 100); if (!source) return { error: 'กรุณาระบุที่มาของแบบประเมิน' };
+  const intro = str(input.intro, 1, 500); if (!intro) return { error: 'คำอธิบายต้องยาว 1–500 ตัวอักษร' };
+  const prompt = str(input.prompt, 1, 200); if (!prompt) return { error: 'ข้อความนำคำถามต้องยาว 1–200 ตัวอักษร' };
+  const category = CATEGORIES.find((c) => c.id === input.category)?.id; if (!category) return { error: 'หมวดหมู่ไม่ถูกต้อง' };
+  const icon = typeof input.icon === 'string' && CUSTOM_ICONS.includes(input.icon) ? input.icon : null; if (!icon) return { error: 'ไอคอนไม่ถูกต้อง' };
+  const minutes = int(input.minutes, 1, 60); if (minutes === null) return { error: 'เวลาโดยประมาณต้องเป็น 1–60 นาที' };
+  const direction = input.direction === 'higher-better' || input.direction === 'lower-better' ? input.direction : null;
+  if (!direction) return { error: 'ทิศทางของคะแนนไม่ถูกต้อง' };
+
+  if (!Array.isArray(input.scale) || input.scale.length < 2 || input.scale.length > 7) return { error: 'ตัวเลือกคำตอบต้องมี 2–7 ตัว' };
+  const scale: Option[] = [];
+  for (const o of input.scale) {
+    if (!isObj(o) || Object.keys(o).some((k) => k !== 'label' && k !== 'value')) return { error: 'ตัวเลือกคำตอบไม่ถูกต้อง' };
+    const label = str(o.label, 1, 40); const value = int(o.value, 0, 10);
+    if (!label || value === null) return { error: 'ตัวเลือกคำตอบต้องมีข้อความ 1–40 ตัวอักษร และคะแนน 0–10' };
+    if (scale.some((x) => x.value === value)) return { error: 'คะแนนของตัวเลือกคำตอบต้องไม่ซ้ำกัน' };
+    scale.push({ label, value });
+  }
+
+  if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 60) return { error: 'ต้องมีข้อคำถาม 1–60 ข้อ' };
+  const items: Item[] = [];
+  for (const it of input.items) {
+    if (!isObj(it) || Object.keys(it).some((k) => k !== 'text' && k !== 'reverse')) return { error: 'ข้อคำถามไม่ถูกต้อง' };
+    const text = str(it.text, 1, 300);
+    if (!text) return { error: 'ข้อคำถามต้องยาว 1–300 ตัวอักษร' };
+    if (it.reverse !== undefined && typeof it.reverse !== 'boolean') return { error: 'ข้อคำถามไม่ถูกต้อง' };
+    items.push(it.reverse ? { text, reverse: true } : { text });
+  }
+  const top = Math.max(...scale.map((o) => o.value));
+  const max = items.length * top;
+
+  if (!Array.isArray(input.bands) || input.bands.length < 2 || input.bands.length > 6) return { error: 'ต้องมีเกณฑ์แปลผล 2–6 ระดับ' };
+  const bands: Band[] = [];
+  let next = 0;
+  for (const b of input.bands) {
+    if (!isObj(b) || Object.keys(b).some((k) => !['min', 'max', 'level', 'label', 'summary', 'advice'].includes(k))) return { error: 'เกณฑ์แปลผลไม่ถูกต้อง' };
+    const lo = int(b.min, 0, 600), hi = int(b.max, 0, 600);
+    const level = LEVELS_ORDER.find((l) => l === b.level);
+    const label = str(b.label, 1, 40), summary = str(b.summary, 1, 300);
+    if (lo === null || hi === null || !level || !label || !summary) return { error: 'เกณฑ์แปลผลต้องมีช่วงคะแนน ระดับ ชื่อ และคำอธิบาย' };
+    if (lo > hi) return { error: 'ช่วงคะแนนต่ำสุดต้องไม่เกินค่าสูงสุด' };
+    if (lo !== next) return { error: next === 0 && lo !== 0 ? 'ช่วงคะแนนต้องเริ่มที่ 0' : `ช่วงคะแนนต้องต่อเนื่อง ไม่ซ้อนทับ และไม่เว้นช่อง (ขาดคะแนน ${next})` };
+    next = hi + 1;
+    const advice: string[] = [];
+    if (b.advice !== undefined) {
+      if (!Array.isArray(b.advice) || b.advice.length > 5) return { error: 'คำแนะนำต้องไม่เกิน 5 ข้อ' };
+      for (const t of b.advice) { const s = str(t, 1, 200); if (!s) return { error: 'คำแนะนำต้องยาว 1–200 ตัวอักษร' }; advice.push(s); }
+    }
+    bands.push({ min: lo, max: hi, level, label, summary, advice });
+  }
+  if (next - 1 !== max) return { error: `ช่วงคะแนนต้องครอบคลุม 0 ถึง ${max} (คะแนนเต็มจากข้อและตัวเลือกที่กำหนด)` };
+
+  return { value: { id, code, name, category, icon, minutes, status: 'draft', source, intro, prompt, scale, items, direction, bands } };
+}

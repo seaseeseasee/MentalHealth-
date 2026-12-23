@@ -7,7 +7,7 @@ const ACTIONS: Record<string, string> = {
   staff_create: 'เพิ่มบัญชีเจ้าหน้าที่', staff_disable: 'ระงับบัญชี', staff_enable: 'เปิดใช้งานบัญชี', staff_role: 'เปลี่ยนบทบาท',
   staff_reset_password: 'รีเซ็ตรหัสผ่าน', staff_change_password: 'เปลี่ยนรหัสผ่านตัวเอง',
   export_csv: 'ส่งออก CSV', export_xlsx: 'ส่งออก Excel', export_pdf: 'ส่งออก PDF', print_report: 'พิมพ์รายงาน',
-  enable_assessment: 'เปิดแบบประเมิน', disable_assessment: 'ปิดแบบประเมิน', set_min_group_size: 'ตั้งค่าขนาดกลุ่มขั้นต่ำ'
+  assessment_create: 'สร้างแบบประเมิน', assessment_update: 'แก้ไขแบบประเมิน', enable_assessment: 'เปิดแบบประเมิน', disable_assessment: 'ปิดแบบประเมิน', set_min_group_size: 'ตั้งค่าขนาดกลุ่มขั้นต่ำ'
 };
 
 export function AuditLog() {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ASSESSMENTS, CATEGORIES, type CategoryId } from '../../../shared/assessments.ts';
 import { Icon } from './Icon.tsx';
-import { ACCENTS } from './ui.tsx';
+import { accentOf } from './ui.tsx';
 
 const CAT_LABELS: Record<CategoryId, string> = { mood: 'อารมณ์', strength: 'จุดแข็งทางใจ', life: 'พฤติกรรม', work: 'สมอง/งาน' };
 
@@ -28,7 +28,7 @@ export function AssessmentCards({ disabled = [], eyebrow = 'เลือกแ�
 
       <div className="tcard-grid">
         {shown.map((a) => {
-          const acc = ACCENTS[a.id];
+          const acc = accentOf(a.id);
           return (
             <Link key={a.id} to={`/assessments/${a.id}`} className="tcard">
               <span className="tcard-blob" style={{ background: acc.tint }} aria-hidden="true" />

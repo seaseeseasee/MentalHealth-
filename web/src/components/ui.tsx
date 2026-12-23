@@ -15,9 +15,12 @@ export const ACCENTS: Record<string, { c: string; tint: string }> = {
   burnout: { c: '#D9622A', tint: '#FFF1E5' }
 };
 
+/** Administrator-defined assessments have no fixed colour, so they share one. */
+export const accentOf = (id: string) => ACCENTS[id] ?? { c: '#6A5BC8', tint: '#EFECFB' };
+
 export function AssessmentIcon({ id, icon, size = 46 }: { id: string; icon: string; size?: number }) {
   return (
-    <span className="icon-circle" style={{ width: size, height: size, background: ACCENTS[id]?.c ?? 'var(--lav-600)' }}>
+    <span className="icon-circle" style={{ width: size, height: size, background: accentOf(id).c }}>
       <Icon name={icon} size={Math.round(size * 0.48)} />
     </span>
   );
