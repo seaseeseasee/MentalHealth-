@@ -24,7 +24,28 @@ export interface SystemStatus {
   staff: { total: number; active: number; disabled: number };
   data: { respondents: number; results: number } | null;
 }
-export type ReportKind = 'usage' | 'assessments' | 'risk';
+export type ReportKind = 'usage' | 'assessments' | 'risk' | 'duration';
+
+/** Elapsed time between opening an assessment and submitting it (not active time). null = hidden or unavailable. */
+export interface DurationRow {
+  id: string; code: string; name: string; status: 'standard' | 'draft';
+  attempts: number; completed: number; completionRate: number | null; measured: number;
+  avgSeconds: number | null; minSeconds: number | null; maxSeconds: number | null; unmeasured: number; abnormal: number;
+}
+export interface DurationOverview { range: RangeQuery; minGroupSize: number; measure: 'elapsed'; note: string; rows: DurationRow[] }
+export interface DurationDetail {
+  range: RangeQuery; granularity: Granularity; minGroupSize: number; measure: 'elapsed';
+  assessment: { id: string; code: string; name: string; status: 'standard' | 'draft' };
+  summary: DurationRow;
+  histogram: { label: string; from: number; to: number; count: number }[] | null;
+  trend: { period: string; attempts: number; completed: number; measured: number; avgSeconds: number | null }[];
+}
+interface Pick { id: string; code: string; name: string; value: number }
+export interface Insights {
+  range: RangeQuery; minGroupSize: number;
+  mostUsed: Pick | null; highestCompletion: Pick | null; highestIncomplete: Pick | null; longest: Pick | null; shortest: Pick | null;
+  durations: { id: string; code: string; name: string; avgSeconds: number | null }[];
+}
 export interface ReportPreview {
   type: ReportKind; range: RangeQuery; summary: Record<string, string | number | null>;
   total: number; page: number; limit: number; head: string[]; rows: (string | number | null)[][];
@@ -130,6 +151,9 @@ export const adminApi = {
   changeMyPassword: (currentPassword: string, newPassword: string) => request<{ ok: true }>('POST', '/admin/me/password', { currentPassword, newPassword }),
   auditLogs: (q: Record<string, string>) => request<AuditList>('GET', `/admin/audit-logs?${new URLSearchParams(q)}`),
   system: () => request<SystemStatus>('GET', '/admin/system'),
+  durations: (r: RangeQuery) => request<DurationOverview>('GET', `/admin/assessments/duration?${qs(r)}`),
+  duration: (id: string, r: RangeQuery) => request<DurationDetail>('GET', `/admin/assessments/${encodeURIComponent(id)}/duration?${qs(r)}`),
+  insights: (r: RangeQuery) => request<Insights>('GET', `/admin/dashboard/assessment-insights?${qs(r)}`),
   reportPreview: (type: ReportKind, r: RangeQuery, assessmentId?: string) =>
     request<ReportPreview>('GET', `/admin/reports/preview?${qs(r, { type, assessmentId, limit: '100' })}`),
   reportUrl: (format: 'csv' | 'xlsx' | 'pdf', type: ReportKind, r: RangeQuery, assessmentId?: string) =>
@@ -177,6 +201,15 @@ export function periodLabel(p: string): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(p)) return `${Number(p.slice(8))} ${TH_MONTHS[Number(p.slice(5, 7)) - 1]}`;
   if (/^\d{4}-\d{2}$/.test(p)) return `${TH_MONTHS[Number(p.slice(5, 7)) - 1]} ${String(Number(p.slice(0, 4)) + 543).slice(2)}`;
   return String(Number(p) + 543);
+}
+
+/** 105 → '1 นาที 45 วินาที' (elapsed time, shown to the second below an hour). */
+export function fmtDuration(s: number | null | undefined): string {
+  if (s === null || s === undefined) return '—';
+  if (s < 60) return `${s} วินาที`;
+  const m = Math.floor(s / 60), sec = s % 60;
+  if (m < 60) return sec ? `${m} นาที ${sec} วินาที` : `${m} นาที`;
+  return `${Math.floor(m / 60)} ชม. ${m % 60} นาที`;
 }
 
 /** '2026-11-09' → '9 พ.ย. 2569' */

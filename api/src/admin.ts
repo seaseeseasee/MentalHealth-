@@ -9,6 +9,7 @@ import { spendPasswordTime, verifyPassword } from './password.ts';
 import { staffRouter } from './staff.ts';
 import { buildReport, LEVEL_TH, toCsv, type ReportType } from './reports.ts';
 import { buildXlsx } from './xlsx.ts';
+import { assessmentInsights, durationDetail, durationOverview } from './duration.ts';
 import { buildPdf } from './pdf.ts';
 import { assessmentsReport, overviewReport, usersReport, visitorsReport, type GenderKey } from './dashboard.ts';
 import {
@@ -208,6 +209,16 @@ adminRouter.get('/users', withRange(async (r, req, res) => res.json(await userSt
 
 adminRouter.get('/assessments', withRange(async (r, req, res) => res.json(await assessmentStats(r, granularity(req.query, autoGranularity(r))))));
 
+adminRouter.get('/assessments/duration', withRange(async (r, _req, res) => res.json(await durationOverview(r))));
+
+adminRouter.get('/assessments/:id/duration', withRange(async (r, req, res) => {
+  const d = await durationDetail(r, String(req.params.id), autoGranularity(r));
+  if (!d) return res.status(404).json({ error: 'ไม่พบแบบประเมิน' });
+  res.json(d);
+}));
+
+adminRouter.get('/dashboard/assessment-insights', withRange(async (r, _req, res) => res.json(await assessmentInsights(r))));
+
 adminRouter.get('/risk', withRange(async (r, req, res) => {
   const id = typeof req.query.assessmentId === 'string' && req.query.assessmentId ? req.query.assessmentId : undefined;
   if (id && !ASSESSMENTS.some((a) => a.id === id)) return res.status(404).json({ error: 'ไม่พบแบบประเมิน' });
@@ -217,7 +228,7 @@ adminRouter.get('/risk', withRange(async (r, req, res) => {
 adminRouter.get('/activity', async (_req, res) => res.json(await activity()));
 
 // ---- Reports: preview and Excel / PDF / CSV export from one builder ----
-const REPORT_TYPES: ReportType[] = ['usage', 'assessments', 'risk'];
+const REPORT_TYPES: ReportType[] = ['usage', 'assessments', 'risk', 'duration'];
 
 /** Validates ?type= ?assessmentId= and the date range; answers 400 itself and returns null when invalid. */
 function reportParams(req: any, res: any): { r: Range; type: ReportType; assessmentId?: string } | null {
@@ -237,7 +248,8 @@ function reportParams(req: any, res: any): { r: Range; type: ReportType; assessm
 }
 
 const REPORT_TITLE: Record<ReportType, string> = {
-  usage: 'รายงานการใช้งานระบบ', assessments: 'รายงานสถิติแบบประเมิน', risk: 'รายงานภาพรวมระดับผลการประเมิน (คัดกรอง)'
+  usage: 'รายงานการใช้งานระบบ', assessments: 'รายงานสถิติแบบประเมิน', risk: 'รายงานภาพรวมระดับผลการประเมิน (คัดกรอง)',
+  duration: 'รายงานระยะเวลาการทำแบบประเมิน (Elapsed)'
 };
 const reportGranularity = (r: Range, type: ReportType): Granularity => {
   const g = autoGranularity(r);

@@ -7,6 +7,7 @@ import {
   type Granularity, type Range
 } from './analytics.ts';
 import { type Level } from '../../shared/assessments.ts';
+import { durationRows } from './duration.ts';
 
 const OFFSET_MS = 7 * 3600_000;
 const sqlDate = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');
@@ -124,7 +125,7 @@ export async function usersSeries(r: Range, g: Granularity) {
   };
 }
 
-export type ReportType = 'usage' | 'assessments' | 'risk';
+export type ReportType = 'usage' | 'assessments' | 'risk' | 'duration';
 const pct = (n: number | null) => n === null ? null : `${(n * 100).toFixed(1)}%`;
 const levelLabel = (level: Level) => LEVEL_TH[level] ?? level;
 
@@ -159,6 +160,18 @@ export async function buildReport(r: Range, g: Granularity, type: ReportType, as
       ผู้ทำไม่ซ้ำ: a.repeat.assessors,
       ผู้ทำซ้ำ: a.repeat.repeatAssessors,
       อัตราทำซ้ำ: pct(a.repeat.repeatRate)
+    };
+  } else if (type === 'duration') {
+    let rows = await durationRows(r);
+    if (assessmentId) rows = rows.filter((x) => x.id === assessmentId);
+    head = ['รหัส', 'ชื่อแบบประเมิน', 'จำนวนครั้งที่ทำ', 'สำเร็จ', 'อัตราสำเร็จ', 'วัดเวลาได้ (ครั้ง)', 'เวลาเฉลี่ย (วินาที)', 'เวลาต่ำสุด (วินาที)', 'เวลาสูงสุด (วินาที)'];
+    allRows = rows.map((x) => [x.code, x.name, x.attempts, x.completed, pct(x.completionRate), x.measured, x.avgSeconds, x.minSeconds, x.maxSeconds]);
+    summary = {
+      ประเภทรายงาน: 'ระยะเวลาการทำแบบประเมิน (Elapsed Duration)',
+      ครั้งที่ทำ: rows.reduce((s, x) => s + x.attempts, 0),
+      สำเร็จ: rows.reduce((s, x) => s + x.completed, 0),
+      วัดเวลาได้: rows.reduce((s, x) => s + x.measured, 0),
+      หมายเหตุ: 'เวลาที่ผ่านไปตั้งแต่เริ่มจนส่งคำตอบ ไม่ใช่เวลาที่ใช้งานจริง · ไม่นับครั้งที่ไม่สำเร็จ ไม่มีเวลาเริ่ม หรือเกิน 2 ชั่วโมง'
     };
   } else {
     const k = await assessmentsAnalytics(r, g, assessmentId);
